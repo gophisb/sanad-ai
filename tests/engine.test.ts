@@ -1,0 +1,282 @@
+import { and, eq, sql } from "drizzle-orm";
+import { beforeEach, describe, expect, it } from "vitest";
+import { db } from "@/db";
+import { auditEvents, documents, memories, settings, taskSteps, tasks } from "@/db/schema";
+import {
+  applyTaskAction,
+  createTask,
+  decideApproval,
+  getTaskDetail,
+  runTask,
+  type TaskDetail,
+} from "@/lib/engine";
+import { POLICY_KEY, updatePolicy } from "@/lib/policy";
+
+/*
+ * Engine lifecycle tests (CB-1 / CB-2 / CB-4).
+ * Written against the REQUIRED behaviour and executed first against the
+ * pre-batch engine to prove which defects existed (red → green evidence).
+ */
+
+const MAIL = "اقرأ رسائل البريد ولخّصها في تقرير";
+const SALES = "حلّل ملف المبيعات وأنشئ تقريراً";
+const WEB = "ابحث في الإنترنت عن أحدث إصدارات Next.js";
+const AUDIT = "أجرِ تدقيقاً هندسياً للمشروع";
+const MAIL_WAITING = ["mail.read:awaiting_approval", "report.create:pending", "file.write:pending"];
+const LOCAL_READ_OFF = {
+  local_read: {
+    enabled: false,
+    approval_required: true,
+    allowed_dirs: ["workspace", "docs"],
+    max_bytes: 262_144,
+  },
+};
+
+async function resetState(): Promise<void> {
+  await db.delete(tasks);
+  await db.delete(documents);
+  await db.delete(memories);
+  await db.delete(settings).where(eq(settings.key, POLICY_KEY));
+}
+
+function statuses(detail: TaskDetail | null | undefined): string[] {
+  return (detail?.steps ?? []).map((step) => `${step.tool}:${step.status}`);
+}
+
+async function mustDetail(id: number): Promise<TaskDetail> {
+  const detail = await getTaskDetail(id);
+  if (!detail) throw new Error(`task ${id} not found`);
+  return detail;
+}
+
+async function memoriesOf(taskId: number) {
+  return db.select().from(memories).where(eq(memories.sourceTaskId, taskId));
+}
+
+beforeEach(resetState);
+
+describe("engine — gate decisions inside the task lifecycle", () => {
+  it("allow: a non-sensitive step completes without approval", async () => {
+    const { task } = await createTask("احفظ معلومة: اختبار المسار المسموح");
+    const detail = await runTask(task.id);
+    expect(detail?.task.status).toBe("done");
+    expect(statuses(detail)).toEqual(["memory.save:done"]);
+    expect(await memoriesOf(task.id)).toHaveLength(1);
+  });
+
+  it("require_approval: execution stops at the sensitive step", async () => {
+    const { task } = await createTask(MAIL);
+    const detail = await runTask(task.id);
+    expect(detail?.task.status).toBe("awaiting_approval");
+    expect(statuses(detail)).toEqual(MAIL_WAITING);
+  });
+
+  it("deny (policy): disabled internet blocks web.search", async () => {
+    const { task } = await createTask(WEB);
+    const detail = await runTask(task.id);
+    expect(detail?.task.status).toBe("blocked");
+    expect(detail?.steps[0]).toMatchObject({ tool: "web.search", status: "blocked" });
+  });
+
+  it("deny (owner): a rejected step blocks the task and nothing after it runs", async () => {
+    const { task } = await createTask(MAIL);
+    const first = await runTask(task.id);
+    const denied = await decideApproval(task.id, first!.steps[0].id, "denied");
+    expect(denied.ok).toBe(true);
+    expect(denied.task?.task.status).toBe("blocked");
+    expect(statuses(denied.task)).toEqual([
+      "mail.read:rejected",
+      "report.create:pending",
+      "file.write:pending",
+    ]);
+  });
+});
+
+describe("engine — strict step ordering (R-13)", () => {
+  it("'run' while awaiting approval never skips ahead", async () => {
+    const { task } = await createTask(MAIL);
+    await runTask(task.id);
+    await applyTaskAction(task.id, "run");
+    expect(statuses(await mustDetail(task.id))).toEqual(MAIL_WAITING);
+  });
+
+  it("'run' on a policy-blocked task never executes later steps", async () => {
+    const { task } = await createTask(WEB);
+    await runTask(task.id);
+    await applyTaskAction(task.id, "run");
+    expect(statuses(await mustDetail(task.id))).toEqual([
+      "web.search:blocked",
+      "report.create:pending",
+      "file.write:pending",
+    ]);
+  });
+
+  it("'run' after an owner rejection never executes later steps", async () => {
+    const { task } = await createTask(MAIL);
+    const first = await runTask(task.id);
+    await decideApproval(task.id, first!.steps[0].id, "denied");
+    await applyTaskAction(task.id, "run");
+    expect(statuses(await mustDetail(task.id))).toEqual([
+      "mail.read:rejected",
+      "report.create:pending",
+      "file.write:pending",
+    ]);
+  });
+});
+
+describe("engine — approvals", () => {
+  it("an approval is re-checked against the current policy before execution", async () => {
+    const { task } = await createTask(MAIL);
+    const first = await runTask(task.id);
+    await db
+      .update(taskSteps)
+      .set({ status: "pending", approvalStatus: "granted" })
+      .where(eq(taskSteps.id, first!.steps[0].id));
+    await updatePolicy(LOCAL_READ_OFF);
+    const detail = await runTask(task.id);
+    expect(detail?.steps[0].status).toBe("blocked");
+    expect(detail?.task.status).toBe("blocked");
+  });
+
+  it("an approval is single-use: a retried step asks again", async () => {
+    const { task } = await createTask(MAIL);
+    const first = await runTask(task.id);
+    await decideApproval(task.id, first!.steps[0].id, "granted");
+    const middle = await mustDetail(task.id);
+    const writeStep = middle.steps[2];
+    expect(writeStep.status).toBe("awaiting_approval");
+
+    await db
+      .update(taskSteps)
+      .set({ input: { path: "../../escape.md" } })
+      .where(eq(taskSteps.id, writeStep.id));
+    const granted = await decideApproval(task.id, writeStep.id, "granted");
+    expect(granted.task?.steps[2].status).toBe("failed");
+
+    const retried = await applyTaskAction(task.id, "retry");
+    expect(retried.task?.steps[2].status).toBe("awaiting_approval");
+    expect(retried.task?.steps[2].approvalStatus).toBe("pending");
+  });
+
+  it("concurrent approvals of the same step are applied once", async () => {
+    const { task } = await createTask(MAIL);
+    const first = await runTask(task.id);
+    const stepId = first!.steps[0].id;
+    const results = await Promise.all([
+      decideApproval(task.id, stepId, "granted"),
+      decideApproval(task.id, stepId, "granted"),
+    ]);
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    const grants = await db
+      .select()
+      .from(auditEvents)
+      .where(
+        and(
+          eq(auditEvents.event, "APPROVAL_GRANTED"),
+          sql`(${auditEvents.detail} ->> 'stepId')::int = ${stepId}`,
+        ),
+      );
+    expect(grants).toHaveLength(1);
+  });
+});
+
+describe("engine — concurrency (CB-2)", () => {
+  it("parallel runs execute a step exactly once", async () => {
+    const { task } = await createTask("احفظ معلومة: اختبار التزامن");
+    await Promise.all(Array.from({ length: 5 }, () => runTask(task.id)));
+    expect(await memoriesOf(task.id)).toHaveLength(1);
+    const detail = await mustDetail(task.id);
+    expect(detail.task.status).toBe("done");
+    expect(detail.steps[0].attempts).toBe(1);
+  });
+});
+
+describe("engine — durability & recovery (G5)", () => {
+  it("an interrupted step is never silently re-executed", async () => {
+    const { task } = await createTask("احفظ معلومة: خطوة منقطعة");
+    await db.update(taskSteps).set({ status: "running", attempts: 1 }).where(eq(taskSteps.taskId, task.id));
+    await db.update(tasks).set({ status: "running" }).where(eq(tasks.id, task.id));
+
+    const detail = await runTask(task.id);
+    expect(detail?.steps[0].status).toBe("failed");
+    expect(detail?.task.status).toBe("failed");
+    expect(await memoriesOf(task.id)).toHaveLength(0);
+
+    const retried = await applyTaskAction(task.id, "retry");
+    expect(retried.task?.task.status).toBe("done");
+    expect(await memoriesOf(task.id)).toHaveLength(1);
+  });
+
+  it("re-running a waiting task is idempotent and resumes from the same step", async () => {
+    const { task } = await createTask(MAIL);
+    await runTask(task.id);
+    const again = await runTask(task.id);
+    expect(statuses(again)).toEqual(MAIL_WAITING);
+
+    const granted = await decideApproval(task.id, again!.steps[0].id, "granted");
+    expect(statuses(granted.task)).toEqual([
+      "mail.read:done",
+      "report.create:done",
+      "file.write:awaiting_approval",
+    ]);
+    const third = await runTask(task.id);
+    expect(third?.steps.map((step) => step.attempts)).toEqual([1, 1, 0]);
+    const docs = await db.select().from(documents).where(eq(documents.taskId, task.id));
+    expect(docs).toHaveLength(1);
+  });
+
+  it("pause holds execution even after an approval; resume continues", async () => {
+    const { task } = await createTask(MAIL);
+    const first = await runTask(task.id);
+    await applyTaskAction(task.id, "pause");
+    const granted = await decideApproval(task.id, first!.steps[0].id, "granted");
+    expect(granted.ok).toBe(true);
+
+    const held = await mustDetail(task.id);
+    expect(held.task.status).toBe("paused");
+    expect(held.steps[0].status).toBe("pending");
+
+    const resumed = await applyTaskAction(task.id, "resume");
+    expect(statuses(resumed.task)).toEqual([
+      "mail.read:done",
+      "report.create:done",
+      "file.write:awaiting_approval",
+    ]);
+  });
+
+  it("cancel preserves the history of completed steps", async () => {
+    const { task } = await createTask(MAIL);
+    const first = await runTask(task.id);
+    await decideApproval(task.id, first!.steps[0].id, "granted");
+    const cancelled = await applyTaskAction(task.id, "cancel");
+    expect(cancelled.task?.task.status).toBe("cancelled");
+    expect(statuses(cancelled.task)).toEqual([
+      "mail.read:done",
+      "report.create:done",
+      "file.write:cancelled",
+    ]);
+  });
+});
+
+describe("engine — policy consistency (R-04)", () => {
+  it("data analysis requires the local-read approval", async () => {
+    const { task } = await createTask(SALES);
+    const detail = await runTask(task.id);
+    expect(statuses(detail)).toEqual([
+      "workspace.list:done",
+      "data.analyze:awaiting_approval",
+      "report.create:pending",
+      "file.write:pending",
+    ]);
+  });
+
+  it("disabling local_read blocks every file access path", async () => {
+    await updatePolicy(LOCAL_READ_OFF);
+    for (const command of [SALES, MAIL, AUDIT]) {
+      const { task } = await createTask(command);
+      const detail = await runTask(task.id);
+      expect(detail?.task.status, command).toBe("blocked");
+      expect(detail?.steps.some((step) => step.status === "done"), command).toBe(false);
+    }
+  });
+});

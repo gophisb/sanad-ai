@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>COMMANDER AI — تنزيل المشروع</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px;
+        background: radial-gradient(900px 500px at 85% -10%, rgba(16,185,129,.18), transparent 60%),
+                    radial-gradient(700px 400px at 0% 0%, rgba(34,211,238,.14), transparent 55%), #050914;
+        color: #e2e8f0; font-family: Tahoma, "Segoe UI", "Noto Sans Arabic", sans-serif;
+      }
+      .card { width: 100%; max-width: 560px; border: 1px solid rgba(255,255,255,.1);
+        background: rgba(255,255,255,.03); border-radius: 28px; padding: 28px; }
+      .brand { display: flex; align-items: center; gap: 12px; }
+      .logo { width: 46px; height: 46px; border-radius: 14px;
+        background: linear-gradient(135deg,#34d399,#22d3ee); color: #04121f;
+        display: grid; place-items: center; font-weight: 900; font-size: 22px; }
+      h1 { font-size: 20px; margin: 0; }
+      .sub { font-size: 12px; color: #6ee7b7; margin-top: 2px; }
+      p.lead { font-size: 13px; line-height: 1.9; color: #cbd5e1; margin: 18px 0; }
+      a.file { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        text-decoration: none; color: #ecfeff; border: 1px solid rgba(52,211,153,.35);
+        background: rgba(16,185,129,.12); border-radius: 16px; padding: 14px 16px; margin: 10px 0;
+        font-weight: 700; font-size: 14px; }
+      a.file small { display: block; font-weight: 400; color: #94a3b8; font-size: 11px; margin-top: 3px; word-break: break-all; direction: ltr; text-align: right; }
+      a.file:hover { background: rgba(16,185,129,.22); }
+      .alt a { color: #5eead4; font-size: 12px; }
+      code { background: rgba(148,163,184,.15); border-radius: 6px; padding: 1px 6px; direction: ltr; display: inline-block; }
+      .note { margin-top: 18px; font-size: 11px; line-height: 1.8; color: #64748b;
+        border-top: 1px solid rgba(255,255,255,.08); padding-top: 14px; }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="brand">
+        <div class="logo">C</div>
+        <div>
+          <h1>COMMANDER AI</h1>
+          <div class="sub">الإصدار 1.2.1 — بلا رمز دخول — الحزمة النهائية</div>
+        </div>
+      </div>
+
+      <p class="lead">
+        هذه روابط تنزيل مباشرة للملفات المضغوطة. لا تحتاج إلى تسجيل الدخول أو إلى عمل قاعدة البيانات.
+        إن فشل زر داخل إطار المعاينة، افتح هذه الصفحة في متصفح الهاتف الخارجي (قائمة ⋮ ← فتح/مشاركة).
+      </p>
+
+      <a class="file" href="/release/commander-ai-v1.2.1-source.zip" download>
+        <span>
+          حزمة المشروع الكامل
+          <small>commander-ai-v1.2.1-source.zip</small>
+        </span>
+        <span>⬇︎</span>
+      </a>
+
+      <a class="file" href="/release/commander-ai-v1.2.1-docs.zip" download>
+        <span>
+          حزمة الوثائق والتسليم
+          <small>commander-ai-v1.2.1-docs.zip</small>
+        </span>
+        <span>⬇︎</span>
+      </a>
+
+      <a class="file" href="/release/SHA256SUMS.txt" download style="border-color:rgba(148,163,184,.3);background:rgba(148,163,184,.08);">
+        <span>
+          بصمات التحقق SHA-256
+          <small>SHA256SUMS.txt</small>
+        </span>
+        <span>⬇︎</span>
+      </a>
+
+      <p class="note">
+        بعد فك الضغط: <code>npm ci</code> ثم <code>npx drizzle-kit push</code> ثم
+        <code>npx vitest run</code> (127 اختباراً) ثم <code>npm run build &amp;&amp; npm start</code>.
+        التثبيت على Android/Termux موثّق في <code>docs/INSTALL.md</code> داخل الحزمة.
+        الحزمة لا تحتوي على أي مفاتيح أو ملف <code>.env</code>.
+      </p>
+    </main>
+  </body>
+</html>

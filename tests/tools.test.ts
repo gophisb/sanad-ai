@@ -1,0 +1,161 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { defaultPolicy } from "@/lib/policy";
+import { dataAnalyze, mailRead } from "@/lib/tools/data";
+import { fileRead, fileWrite, projectAudit, workspaceList } from "@/lib/tools/fs";
+import type { SecurityPolicy, ToolContext } from "@/lib/types";
+
+const ROOT = process.env.COMMANDER_ROOT as string;
+
+function ctx(mutate?: (policy: SecurityPolicy) => void): ToolContext {
+  const policy = defaultPolicy();
+  mutate?.(policy);
+  return { taskId: 0, taskTitle: "اختبار", command: "اختبار", previous: [], policy };
+}
+
+describe("file tools", () => {
+  it("file.read reads in-scope files and flags policy truncation", async () => {
+    const ok = await fileRead.run({ path: "workspace/notes.md" }, ctx());
+    expect(ok.ok).toBe(true);
+    expect(ok.data?.truncated).toBe(false);
+    const big = await fileRead.run(
+      { path: "workspace/emails.json" },
+      ctx((policy) => {
+        policy.local_read.max_bytes = 1024;
+      }),
+    );
+    expect(big.ok).toBe(true);
+    expect(big.data?.truncated).toBe(true);
+  });
+
+  it("file.read refuses secrets and out-of-scope files", async () => {
+    for (const target of [".env", "../../.env", "src/secret.ts", "/etc/hostname"]) {
+      const result = await fileRead.run({ path: target }, ctx());
+      expect(result.ok, target).toBe(false);
+    }
+  });
+
+  it("file.write writes only inside workspace/outputs with private permissions", async () => {
+    const result = await fileWrite.run(
+      { path: "workspace/outputs/report-test.md", content: "# تقرير\n" },
+      ctx(),
+    );
+    expect(result.ok).toBe(true);
+    const abs = path.join(ROOT, "workspace/outputs/report-test.md");
+    expect(fs.readFileSync(abs, "utf8")).toBe("# تقرير\n");
+    expect(fs.statSync(abs).mode & 0o777).toBe(0o600);
+
+    for (const target of ["workspace/notes.md", "../../evil.md", "docs/new.md"]) {
+      expect((await fileWrite.run({ path: target, content: "x" }, ctx())).ok, target).toBe(false);
+    }
+    expect(fs.readFileSync(path.join(ROOT, "workspace/notes.md"), "utf8")).not.toBe("x");
+  });
+
+  it("workspace.list is refused when local reads are disabled", async () => {
+    expect((await workspaceList.run({}, ctx())).ok).toBe(true);
+    const refused = await workspaceList.run(
+      {},
+      ctx((policy) => {
+        policy.local_read.enabled = false;
+      }),
+    );
+    expect(refused.ok).toBe(false);
+  });
+});
+
+describe("data tools", () => {
+  it("data.analyze computes real statistics from CSV", async () => {
+    const result = await dataAnalyze.run({ path: "workspace/data/sales.csv" }, ctx());
+    expect(result.ok).toBe(true);
+    expect(result.data?.rows).toBe(32);
+
+    const lines = fs
+      .readFileSync(path.join(ROOT, "workspace/data/sales.csv"), "utf8")
+      .trim()
+      .split("\n")
+      .slice(1);
+    const expectedRevenue = lines.reduce((sum, line) => sum + Number(line.split(",")[5]), 0);
+    const stats = result.data?.stats as { name: string; type: string; sum?: number }[];
+    const revenue = stats.find((stat) => stat.name === "revenue");
+    expect(revenue?.type).toBe("number");
+    expect(revenue?.sum).toBe(expectedRevenue);
+  });
+
+  it("data.analyze honours local_read (enabled flag, size limit, scope)", async () => {
+    const disabled = await dataAnalyze.run(
+      { path: "workspace/data/sales.csv" },
+      ctx((policy) => {
+        policy.local_read.enabled = false;
+      }),
+    );
+    expect(disabled.ok).toBe(false);
+    const tooBig = await dataAnalyze.run(
+      { path: "workspace/data/sales.csv" },
+      ctx((policy) => {
+        policy.local_read.max_bytes = 1024;
+      }),
+    );
+    expect(tooBig.ok).toBe(false);
+    expect((await dataAnalyze.run({ path: "src/secret.ts" }, ctx())).ok).toBe(false);
+  });
+
+  it("mail.read filters by explicit tokens (R-14)", async () => {
+    const all = await mailRead.run({ query: "" }, ctx());
+    expect(all.data).toMatchObject({ total: 10, matched: 10 });
+    expect((await mailRead.run({ query: "عاجل" }, ctx())).data?.matched).toBe(4);
+    expect((await mailRead.run({ query: "الفاتورة" }, ctx())).data?.matched).toBe(1);
+    const refused = await mailRead.run(
+      { query: "" },
+      ctx((policy) => {
+        policy.local_read.enabled = false;
+      }),
+    );
+    expect(refused.ok).toBe(false);
+  });
+});
+
+describe("project.audit — metadata only (R-05)", () => {
+  it("never returns file contents and stays inside project_inspect scope", async () => {
+    const result = await projectAudit.run({}, ctx());
+    expect(result.ok).toBe(true);
+    const serialized = JSON.stringify(result.data);
+    expect(serialized).not.toContain("do-not-read");
+    expect(serialized).not.toContain("should-never-be-read");
+
+    const narrow = await projectAudit.run(
+      {},
+      ctx((policy) => {
+        policy.project_inspect.allowed_dirs = ["docs"];
+      }),
+    );
+    const areas = (narrow.data?.totals as { areas: { area: string }[] }).areas.map((a) => a.area);
+    expect(areas).toEqual(["docs"]);
+  });
+
+  it("does not follow symlinks", async () => {
+    const link = path.join(ROOT, "docs", "leak.md");
+    fs.symlinkSync(path.join(ROOT, "src", "secret.ts"), link);
+    try {
+      const result = await projectAudit.run(
+        {},
+        ctx((policy) => {
+          policy.project_inspect.allowed_dirs = ["docs"];
+        }),
+      );
+      expect((result.data?.totals as { files: number }).files).toBe(1);
+    } finally {
+      fs.rmSync(link, { force: true });
+    }
+  });
+
+  it("is refused when local reads are disabled", async () => {
+    const refused = await projectAudit.run(
+      {},
+      ctx((policy) => {
+        policy.local_read.enabled = false;
+      }),
+    );
+    expect(refused.ok).toBe(false);
+  });
+});

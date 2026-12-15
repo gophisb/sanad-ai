@@ -1,0 +1,2 @@
+5b6500d5f893583073d1e0db55d7f4491be9822fcd019a96f907f2e7ad2a6a4a  commander-ai-v1.2.1-source.zip
+016ed1de3a1961020df736056fe8adc7252f857ee30eccaec1f92338531cb884  commander-ai-v1.2.1-docs.zip

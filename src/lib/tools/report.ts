@@ -1,0 +1,75 @@
+import { db } from "@/db";
+import { documents } from "@/db/schema";
+import { asString, type ToolSpec } from "@/lib/types";
+
+function nowLabel(): string {
+  return new Date().toISOString().replace("T", " ").slice(0, 16) + " UTC";
+}
+
+export const reportCreate: ToolSpec = {
+  name: "report.create",
+  title: "إنشاء تقرير",
+  description:
+    "يبني تقريراً بصيغة Markdown من نتائج الخطوات السابقة ويحفظه في قاعدة البيانات. لا يكتب على القرص.",
+  risk: "safe",
+  section: "report_write",
+  inputs: ["title"],
+  async run(input, ctx) {
+    if (!ctx.policy.report_write.enabled) {
+      return { ok: false, summary: "إنشاء التقارير معطّل في السياسة.", error: "report_write disabled" };
+    }
+    const usable = ctx.previous.filter((item) => item.summary.trim().length > 0);
+    if (usable.length === 0) {
+      return { ok: false, summary: "لا توجد نتائج سابقة لبناء التقرير.", error: "no inputs" };
+    }
+    const title = asString(input.title).trim() || ctx.taskTitle;
+
+    const body = usable
+      .map((item) => {
+        const markdown = asString(item.data?.markdown);
+        const section = [`### ${item.idx + 1}. ${item.title}`, "", `> ${item.summary}`, ""];
+        if (markdown.length > 0) section.push(markdown, "");
+        return section.join("\n");
+      })
+      .join("\n");
+
+    const content = [
+      `# ${title}`,
+      "",
+      `- **مهمة رقم:** #${ctx.taskId}`,
+      `- **الطلب الأصلي:** ${ctx.command}`,
+      `- **تاريخ الإنشاء:** ${nowLabel()}`,
+      `- **أُنشئ بواسطة:** COMMANDER AI — مسار محلي أولاً`,
+      "",
+      "## الملخص التنفيذي",
+      "",
+      ...usable.map((item) => `- ${item.title}: ${item.summary}`),
+      "",
+      "## التفاصيل",
+      "",
+      body,
+      "## ملاحظة أمنية",
+      "",
+      "أُنتج هذا التقرير بعد المرور عبر بوابة السياسة والموافقات وسُجّلت جميع خطواته في سجل التدقيق.",
+      "",
+    ].join("\n");
+
+    try {
+      const [row] = await db
+        .insert(documents)
+        .values({ taskId: ctx.taskId, title, content })
+        .returning({ id: documents.id });
+      return {
+        ok: true,
+        summary: `تم إنشاء التقرير «${title}» وحفظه (${content.split("\n").length} سطر).`,
+        data: { documentId: row?.id ?? null, title, markdown: content, chars: content.length },
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        summary: "تعذّر حفظ التقرير.",
+        error: error instanceof Error ? error.message : "insert failed",
+      };
+    }
+  },
+};
