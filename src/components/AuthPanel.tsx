@@ -12,13 +12,16 @@ export default function AuthPanel() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function refresh() {
-    const response = await fetch("/api/auth", { cache: "no-store" });
-    const data = await response.json();
-    setStatus(data);
-  }
-
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => {
+    void fetch("/api/auth", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("تعذر قراءة حالة المصادقة.");
+        setStatus(await response.json() as AuthStatus);
+      })
+      .catch((cause: unknown) => {
+        setError(cause instanceof Error ? cause.message : "تعذر الاتصال بالخادم.");
+      });
+  }, []);
 
   async function submit(action: "setup" | "login" | "logout") {
     setBusy(true);
