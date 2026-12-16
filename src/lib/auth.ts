@@ -6,6 +6,7 @@ import {
   checkStateChangingRequest,
   readCookie,
   verifySessionToken,
+  isCredential,
   type OwnerCredential,
 } from "@/lib/session";
 
@@ -14,20 +15,7 @@ const SESSION_SECRET_KEY = "session_signing_secret";
 
 export async function getOwnerCredential(): Promise<OwnerCredential | null> {
   const [row] = await db.select().from(settings).where(eq(settings.key, CREDENTIAL_KEY)).limit(1);
-  const value = row?.value;
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const candidate = value as Record<string, unknown>;
-  if (
-    candidate.algo !== "scrypt" ||
-    typeof candidate.salt !== "string" ||
-    typeof candidate.hash !== "string" ||
-    typeof candidate.n !== "number" ||
-    typeof candidate.r !== "number" ||
-    typeof candidate.p !== "number" ||
-    typeof candidate.keylen !== "number" ||
-    typeof candidate.version !== "number"
-  ) return null;
-  return candidate as OwnerCredential;
+  return isCredential(row?.value) ? row.value : null;
 }
 
 export async function createOwnerCredentialOnce(credential: OwnerCredential): Promise<boolean> {
