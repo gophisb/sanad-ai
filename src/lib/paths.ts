@@ -72,6 +72,38 @@ function realTarget(abs: string): string {
   }
 }
 
+/**
+ * Reject symlinks in every existing path component. This prevents a path
+ * from relying on a symlinked ancestor that could redirect later file access.
+ * Descriptor-relative openat2-style race resistance still requires OS-level
+ * support and is documented separately.
+ */
+function hasSymlinkComponent(abs: string): boolean {
+  const relative = path.relative(PROJECT_ROOT, abs);
+  if (relative.startsWith("..") || path.isAbsolute(relative)) return true;
+
+  let cursor = PROJECT_ROOT;
+  const components = relative.split(path.sep).filter(Boolean);
+  try {
+    if (fs.lstatSync(cursor).isSymbolicLink()) return true;
+  } catch {
+    return true;
+  }
+
+  for (const component of components) {
+    cursor = path.join(cursor, component);
+    try {
+      const stat = fs.lstatSync(cursor);
+      if (stat.isSymbolicLink()) return true;
+      if (cursor !== abs && !stat.isDirectory()) return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") break;
+      return true;
+    }
+  }
+  return false;
+}
+
 export function normalizeRel(input: string): string {
   return input.replace(/\\/g, "/").trim().replace(/^\.\//, "");
 }
@@ -97,13 +129,21 @@ export function resolveScopedPath(rawPath: string, allowedDirs: string[]): Scope
     return { ok: false, reason: "المسار خارج حدود المشروع" };
   }
 
+  if (hasSymlinkComponent(abs)) {
+    return { ok: false, reason: "المسارات التي تحتوي على روابط رمزية في أي مكوّن مرفوضة" };
+  }
+
   const realRoot = realTarget(PROJECT_ROOT);
   const real = realTarget(abs);
   if (!isInside(realRoot, real)) {
     return { ok: false, reason: "المسار الحقيقي خارج حدود المشروع (رابط رمزي مرفوض)" };
   }
 
-  const realAllowed = allowedDirs.map((dir) => realTarget(path.resolve(PROJECT_ROOT, dir)));
+  const allowedPaths = allowedDirs.map((dir) => path.resolve(PROJECT_ROOT, dir));
+  if (allowedPaths.some((dir) => !isInside(PROJECT_ROOT, dir) || hasSymlinkComponent(dir))) {
+    return { ok: false, reason: "إعداد مجلد مسموح غير آمن أو يحتوي على رابط رمزي" };
+  }
+  const realAllowed = allowedPaths.map((dir) => realTarget(dir));
   const relToProject = normalizeRel(path.relative(PROJECT_ROOT, abs));
   const allowedByPolicy = realAllowed.some((dir) => isInside(dir, real));
   if (!allowedByPolicy) {
