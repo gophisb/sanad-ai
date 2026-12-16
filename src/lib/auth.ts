@@ -68,7 +68,7 @@ export async function verifyOwnerCookie(cookieHeader: string | null): Promise<bo
 
 export async function requireOwnerApi(request: Request): Promise<Response | null> {
   if (!["GET", "HEAD", "OPTIONS"].includes(request.method.toUpperCase())) {
-    const csrf = checkStateChangingRequest(request.method, request.headers);
+    const csrf = checkStateChangingRequest(request.method, request.headers, request.url);
     if (!csrf.ok) {
       return Response.json({ ok: false, error: "تم رفض الطلب لأسباب أمنية.", code: "CSRF_REJECTED" }, {
         status: csrf.status,
