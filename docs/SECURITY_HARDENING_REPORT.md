@@ -33,7 +33,8 @@
 - Fail-closed page guard: unauthenticated visitors are redirected to `/login`.
 - First-run setup and login/logout API, Arabic login screen, scrypt password hashing, HMAC-signed HttpOnly session cookie, 12-hour expiry, version-based global session invalidation, CSRF checks, bounded auth request body, and failed-login lockout.
 - First-run setup requires a high-entropy `COMMANDER_SETUP_TOKEN` (at least 32 bytes) in every environment. The implementation does not trust a spoofable `Host` header to infer loopback.
-- Forwarded client IP headers are trusted for rate limiting only when `COMMANDER_TRUST_PROXY=true`; otherwise requests share a local rate-limit bucket.
+- Forwarded client IP, protocol, and host headers are trusted only when `COMMANDER_TRUST_PROXY=true`; otherwise requests use the direct request URL and a local rate-limit bucket.
+- CSRF validation compares a supplied browser `Origin` against the request origin (or trusted forwarded origin behind an explicitly configured proxy); it no longer derives the expected host from an untrusted `X-Forwarded-Host`.
 - Cloud-model consent is one-shot per submitted task; the default policy marks approval as required. The consent UI discloses that the request text, tool catalog, and workspace file names are sent to the selected provider; file contents are not included by the planner.
 - Gemini API key moved out of URL and into `x-goog-api-key`.
 - Mail JSON size is checked before parsing.
@@ -52,13 +53,14 @@ The service worker caches only the offline shell and icon; it does not cache API
 
 ## 4. Verification
 
-- Full CI passed on current PR head `c75c907`: `npm ci`, TypeScript check, lint, Vitest, and Next.js build all succeeded.
+- Earlier CI passed on commit `c75c907` (`npm ci`, TypeScript, lint, Vitest, and Next.js build).
+- Additional proxy/CSRF hardening and regression tests were added after that run; their final CI result must be checked against the latest branch head before merge.
 - No live production deployment or real-browser login test has been performed in this pass.
 
 ## 5. Remaining risks — not yet closed
 
 1. **Database privilege separation:** the application DB role should not be a PostgreSQL superuser. Audit triggers can be bypassed by a superuser.
-2. **Audit failure behavior:** ordinary telemetry through `logEvent` still reports and swallows insert failures; sensitive operations now use `logEventStrict` before the side effect and require the append-only DB guard to be active. A full transaction-level audit review remains.
+2. **Audit failure behavior:** ordinary telemetry through `logEvent` still reports and swallows insert failures; sensitive operations now use `logEventStrict` before the side effect and require the append-only DB guard to be active. This is a durable intent record, not an atomic transaction covering the side effect; a full transaction-level audit review remains.
 3. **Persistent rate limiting:** login and API limiters are in-memory and reset on process restart; serverless/multi-instance deployments need shared persistent limits.
 4. **File-operation races:** reads and writes now use descriptor-based access with `O_NOFOLLOW` for the final path component, and reads enforce size limits against the opened descriptor. A dedicated review of concurrent replacement of ancestor directories is still required.
 5. **Branch protection:** `main` currently has no verified branch-protection/ruleset requirement. Configure required CI checks and prohibit direct pushes before production work.
