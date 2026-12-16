@@ -1,4 +1,4 @@
-import { db, pool } from "@/db";
+import { db, taskLockPool } from "@/db";
 import {
   documents,
   taskSteps,
@@ -139,7 +139,7 @@ function previousSummaries(steps: TaskStepRow[]): StepSummary[] {
  * process dies, PostgreSQL releases the lock with the connection.
  */
 async function acquireTaskLock(taskId: number): Promise<(() => Promise<void>) | null> {
-  const client = await pool.connect();
+  const client = await taskLockPool.connect();
   try {
     const result = await client.query<{ locked: boolean }>(
       "select pg_try_advisory_lock($1, $2) as locked",
