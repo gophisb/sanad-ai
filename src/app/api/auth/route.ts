@@ -6,16 +6,6 @@ export const dynamic = "force-dynamic";
 
 const limiter = new AttemptLimiter(5, 15 * 60_000, 15 * 60_000);
 
-function isLoopbackRequest(request: Request): boolean {
-  const host = request.headers.get("host") ?? "";
-  try {
-    const hostname = new URL(`http://${host}`).hostname.toLowerCase();
-    return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1" || hostname === "[::1]";
-  } catch {
-    return false;
-  }
-}
-
 function responseCookie(request: Request, token: string): string {
   return buildSessionCookie(token, isSecureRequest(request.headers, request.url));
 }
@@ -40,7 +30,7 @@ export async function POST(request: Request) {
     return Response.json({ ok: false, error: "تم رفض الطلب لأسباب أمنية." }, { status: csrf.status });
   }
 
-  const key = clientKey(request.headers);
+  const key = process.env.COMMANDER_TRUST_PROXY === "true" ? clientKey(request.headers) : "local-client";
   const retry = limiter.retryAfterMs(key);
   if (retry > 0) {
     return Response.json({ ok: false, error: "محاولات كثيرة. انتظر قبل إعادة المحاولة." }, {
@@ -58,13 +48,12 @@ export async function POST(request: Request) {
         return Response.json({ ok: false, error: "تم إعداد حساب المالك مسبقاً." }, { status: 409 });
       }
       const setupToken = process.env.COMMANDER_SETUP_TOKEN;
-      if (setupToken) {
-        if (Buffer.byteLength(setupToken, "utf8") < 32 || typeof body.setupToken !== "string" || !safeEqual(body.setupToken, setupToken)) {
-          limiter.fail(key);
-          return Response.json({ ok: false, error: "تعذر التحقق من رمز الإعداد." }, { status: 403 });
-        }
-      } else if (!isLoopbackRequest(request)) {
-        return Response.json({ ok: false, error: "الإعداد الأولي مسموح محلياً فقط. اضبط COMMANDER_SETUP_TOKEN بطول 32 بايتاً على الأقل للإعداد عبر الشبكة." }, { status: 403 });
+      if (!setupToken || Buffer.byteLength(setupToken, "utf8") < 32) {
+        return Response.json({ ok: false, error: "الإعداد متوقف حتى تضبط COMMANDER_SETUP_TOKEN عشوائياً بطول 32 بايتاً على الأقل في ملف البيئة." }, { status: 503 });
+      }
+      if (typeof body.setupToken !== "string" || !safeEqual(body.setupToken, setupToken)) {
+        limiter.fail(key);
+        return Response.json({ ok: false, error: "تعذر التحقق من رمز الإعداد." }, { status: 403 });
       }
 
       const validation = validatePassphrase(body.passphrase);
