@@ -1,6 +1,6 @@
 import { AttemptLimiter, buildSessionCookie, checkStateChangingRequest, clearSessionCookie, clientKey, createSessionPayload, hashPassphrase, isSecureRequest, safeEqual, signSession, validatePassphrase, verifyPassphrase } from "@/lib/session";
 import { createOwnerCredentialOnce, getOwnerCredential, getSessionSecret, saveOwnerCredential, verifyOwnerCookie } from "@/lib/auth";
-import { logEvent } from "@/lib/audit";
+import { logEvent, logEventStrict } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -99,6 +99,7 @@ export async function POST(request: Request) {
       }
 
       const credential = await hashPassphrase(body.passphrase as string, 1);
+      await logEventStrict("OWNER_SETUP_REQUESTED", { actor: "owner", severity: "notice", detail: { method: "passphrase" } });
       if (!(await createOwnerCredentialOnce(credential))) {
         return Response.json({ ok: false, error: "تم إعداد حساب المالك بالتزامن. أعد تحميل الصفحة وسجّل الدخول." }, { status: 409 });
       }
@@ -115,13 +116,13 @@ export async function POST(request: Request) {
       const valid = await verifyPassphrase(body.passphrase, credential);
       if (!valid) {
         limiter.fail(key);
-        await logEvent("OWNER_LOGIN_FAILED", { severity: "warning", detail: { client: key.slice(0, 80) } });
+        await logEventStrict("OWNER_LOGIN_FAILED", { severity: "warning", detail: { client: key.slice(0, 80) } });
         return Response.json({ ok: false, error: "عبارة المرور غير صحيحة." }, { status: 401 });
       }
       limiter.reset(key);
+      await logEventStrict("OWNER_LOGIN", { actor: "owner", severity: "notice" });
       const secret = await getSessionSecret();
       const token = signSession(secret, createSessionPayload(credential.version));
-      await logEvent("OWNER_LOGIN", { actor: "owner", severity: "notice" });
       return Response.json({ ok: true }, { headers: { "set-cookie": responseCookie(request, token), "cache-control": "no-store" } });
     }
 
@@ -130,8 +131,8 @@ export async function POST(request: Request) {
         return Response.json({ ok: false, error: "يلزم تسجيل الدخول أولاً." }, { status: 401 });
       }
       const credential = await getOwnerCredential();
+      await logEventStrict("OWNER_LOGOUT_ALL_SESSIONS_REQUESTED", { actor: "owner", severity: "notice" });
       if (credential) await saveOwnerCredential({ ...credential, version: credential.version + 1 });
-      await logEvent("OWNER_LOGOUT_ALL_SESSIONS", { actor: "owner", severity: "notice" });
       return Response.json({ ok: true }, {
         headers: { "set-cookie": clearSessionCookie(isSecureRequest(request.headers, request.url)), "cache-control": "no-store" },
       });
