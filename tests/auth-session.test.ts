@@ -91,6 +91,13 @@ describe("owner authentication primitives", () => {
         "x-forwarded-host": "commander.example",
         "x-forwarded-proto": "https",
       }), "http://internal:3000/api/auth").ok).toBe(true);
+      expect(checkStateChangingRequest("POST", new Headers({
+        ...base,
+        origin: "https://attacker.example",
+        "sec-fetch-site": "same-origin",
+        "x-forwarded-host": "commander.example",
+        "x-forwarded-proto": "https",
+      }), "http://internal:3000/api/auth").ok).toBe(false);
     } finally {
       if (previous === undefined) delete process.env.COMMANDER_TRUST_PROXY;
       else process.env.COMMANDER_TRUST_PROXY = previous;
