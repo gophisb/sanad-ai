@@ -42,6 +42,7 @@ export async function auditGuardActive(): Promise<boolean> {
     const result = await pool.query<{ count: string }>(
       `select count(*)::text as count from pg_trigger
        where tgrelid = 'audit_events'::regclass
+         and tgenabled = 'O'
          and tgname in ('audit_events_no_update_delete', 'audit_events_no_truncate')`,
     );
     return Number(result.rows[0]?.count ?? 0) === 2;

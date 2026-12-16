@@ -5,6 +5,7 @@ import {
   formatBytes,
   listWorkspaceFiles,
   resolveScopedPath,
+  readScopedFile,
 } from "@/lib/paths";
 import { asString, type ToolSpec } from "@/lib/types";
 
@@ -57,24 +58,15 @@ export const fileRead: ToolSpec = {
     if (!scoped.ok) {
       return { ok: false, summary: `تم رفض قراءة \`${rel}\`.`, error: scoped.reason };
     }
-    let stat: fs.Stats;
-    try {
-      stat = fs.statSync(scoped.abs);
-    } catch {
-      return { ok: false, summary: `الملف \`${scoped.rel}\` غير موجود.`, error: "ENOENT" };
-    }
-    if (!stat.isFile()) {
-      return { ok: false, summary: "المسار ليس ملفاً.", error: "not a file" };
-    }
     const limit = ctx.policy.local_read.max_bytes;
-    const truncatedByPolicy = stat.size > limit;
     let content = "";
+    let fileSize = 0;
+    let truncatedByPolicy = false;
     try {
-      const handle = fs.openSync(scoped.abs, "r");
-      const buffer = Buffer.alloc(Math.min(stat.size, limit));
-      fs.readSync(handle, buffer, 0, buffer.length, 0);
-      fs.closeSync(handle);
-      content = buffer.toString("utf8");
+      const loaded = readScopedFile(scoped.abs, limit, true);
+      content = loaded.content;
+      fileSize = loaded.size;
+      truncatedByPolicy = loaded.truncated;
     } catch (error) {
       return {
         ok: false,
@@ -86,10 +78,10 @@ export const fileRead: ToolSpec = {
     const excerpt = content.length > MAX_EXCERPT ? `${content.slice(0, MAX_EXCERPT)}\n…` : content;
     return {
       ok: true,
-      summary: `تمت قراءة \`${scoped.rel}\` (${lines} سطر، ${formatBytes(stat.size)}).`,
+      summary: `تمت قراءة \`${scoped.rel}\` (${lines} سطر، ${formatBytes(fileSize)}).`,
       data: {
         path: scoped.rel,
-        bytes: stat.size,
+        bytes: fileSize,
         lines,
         truncated: truncatedByPolicy,
         excerpt,
@@ -130,7 +122,15 @@ export const fileWrite: ToolSpec = {
 
     try {
       fs.mkdirSync(path.dirname(scoped.abs), { recursive: true });
-      fs.writeFileSync(scoped.abs, content, { encoding: "utf8", mode: 0o600 });
+      const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | (fs.constants.O_NOFOLLOW ?? 0);
+      const handle = fs.openSync(scoped.abs, flags, 0o600);
+      try {
+        fs.fchmodSync(handle, 0o600);
+        fs.writeFileSync(handle, content, { encoding: "utf8" });
+        fs.fsyncSync(handle);
+      } finally {
+        fs.closeSync(handle);
+      }
     } catch (error) {
       return {
         ok: false,

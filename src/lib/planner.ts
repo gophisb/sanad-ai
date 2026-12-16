@@ -1,5 +1,5 @@
 import { firstLine, mentions, normalizeArabic, slugify } from "@/lib/arabic";
-import { logEvent } from "@/lib/audit";
+import { logEvent, logEventStrict } from "@/lib/audit";
 import { providerInfo, planWithProvider, resolveProvider } from "@/lib/llm";
 import { listWorkspaceFiles, type FileEntry } from "@/lib/paths";
 import { getPolicy } from "@/lib/policy";
@@ -469,6 +469,19 @@ export async function planTask(
       return { plan: buildLocalPlan(command), note };
     }
     try {
+      // Persist an intent record before any data leaves the application.
+      await logEventStrict("CLOUD_MODEL_REQUESTED", {
+        actor: "owner",
+        severity: "notice",
+        detail: {
+          provider: provider.name,
+          model: provider.model,
+          commandLength: command.length,
+          includesToolCatalog: true,
+          includesWorkspaceFileNames: true,
+          includesFileContents: false,
+        },
+      });
       const plan = await planWithProvider(provider, command);
       if (!plan) throw new Error("plan rejected by validator");
       await logEvent("CLOUD_MODEL_PLAN_ACCEPTED", {

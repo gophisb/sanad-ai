@@ -36,6 +36,7 @@ const NAV = [
   { href: "/security", label: "السياسة والأدوات", Icon: ShieldCheck },
   { href: "/docs", label: "التوثيق", Icon: BookOpen },
   { href: "/downloads", label: "التنزيلات", Icon: Download },
+  { href: "/login", label: "حساب المالك", Icon: ShieldCheck },
 ];
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -73,7 +74,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
 
               <span className="hidden items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-3 py-1 text-[10px] font-bold text-emerald-200 sm:inline-flex">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                وضع محلي مفتوح
+                مصادقة المالك مفعّلة
               </span>
             </div>
           </header>

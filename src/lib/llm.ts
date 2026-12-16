@@ -132,10 +132,10 @@ async function callProvider(provider: ProviderRuntime, system: string, user: str
   }
 
   if (provider.name === "gemini") {
-    const url = `${provider.baseUrl}/models/${provider.model}:generateContent?key=${provider.key}`;
+    const url = `${provider.baseUrl}/models/${provider.model}:generateContent`;
     const response = await fetch(url, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-goog-api-key": provider.key },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: "user", parts: [{ text: user }] }],

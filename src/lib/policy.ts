@@ -1,7 +1,7 @@
 import { db } from "@/db";
 import { settings } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { logEvent } from "@/lib/audit";
+import { logEvent, logEventStrict } from "@/lib/audit";
 import {
   asRecord,
   asStringArray,
@@ -40,7 +40,7 @@ export function defaultPolicy(): SecurityPolicy {
     command_exec: { enabled: false, approval_required: true },
     background_exec: { enabled: false },
     audit_log: { enabled: true },
-    cloud_model: { enabled: true, approval_required: false, provider: "auto" },
+    cloud_model: { enabled: true, approval_required: true, provider: "auto" },
     fail_safe: true,
     updated_at: new Date().toISOString(),
     updated_by: "owner:initial",
@@ -164,6 +164,16 @@ export async function updatePolicy(patch: unknown): Promise<SecurityPolicy> {
   merged.updated_at = new Date().toISOString();
   merged.updated_by = "owner";
 
+  const changed = TRACKED_KEYS.filter(
+    (key) => JSON.stringify(current[key]) !== JSON.stringify(merged[key]),
+  ).map(String);
+
+  await logEventStrict("POLICY_UPDATE_REQUESTED", {
+    actor: "owner",
+    severity: "notice",
+    detail: { version: merged.version, changed },
+  });
+
   await db
     .insert(settings)
     .values({ key: POLICY_KEY, value: merged, updatedAt: new Date() })
@@ -171,10 +181,6 @@ export async function updatePolicy(patch: unknown): Promise<SecurityPolicy> {
       target: settings.key,
       set: { value: merged, updatedAt: new Date() },
     });
-
-  const changed = TRACKED_KEYS.filter(
-    (key) => JSON.stringify(current[key]) !== JSON.stringify(merged[key]),
-  ).map(String);
 
   await logEvent("POLICY_UPDATED", {
     actor: "owner",

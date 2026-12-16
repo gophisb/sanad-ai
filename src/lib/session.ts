@@ -75,26 +75,33 @@ export async function hashPassphrase(passphrase: string, version = 1): Promise<O
 }
 
 export function isCredential(value: unknown): value is OwnerCredential {
-  if (typeof value !== "object" || value === null) return false;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const v = value as Record<string, unknown>;
-  return (
-    v.algo === "scrypt" &&
-    typeof v.salt === "string" &&
-    typeof v.hash === "string" &&
-    typeof v.n === "number" &&
-    typeof v.r === "number" &&
-    typeof v.p === "number" &&
-    typeof v.keylen === "number" &&
-    typeof v.version === "number"
-  );
+  if (
+    v.algo !== "scrypt" ||
+    v.n !== SCRYPT_PARAMS.n ||
+    v.r !== SCRYPT_PARAMS.r ||
+    v.p !== SCRYPT_PARAMS.p ||
+    v.keylen !== SCRYPT_PARAMS.keylen ||
+    typeof v.version !== "number" ||
+    !Number.isSafeInteger(v.version) ||
+    v.version < 1 ||
+    typeof v.salt !== "string" ||
+    typeof v.hash !== "string"
+  ) return false;
+  try {
+    return Buffer.from(v.salt, "base64").length === 16 && Buffer.from(v.hash, "base64").length === SCRYPT_PARAMS.keylen;
+  } catch {
+    return false;
+  }
 }
 
 export async function verifyPassphrase(
   passphrase: unknown,
   credential: OwnerCredential,
 ): Promise<boolean> {
-  if (typeof passphrase !== "string" || passphrase.length === 0) return false;
-  if (passphrase.length > PASSPHRASE_MAX * 4) return false;
+  if (!isCredential(credential) || typeof passphrase !== "string" || passphrase.length === 0) return false;
+  if (passphrase.length > PASSPHRASE_MAX) return false;
   const expected = Buffer.from(credential.hash, "base64");
   if (expected.length === 0) return false;
   const key = await scrypt(
@@ -176,8 +183,12 @@ export function readCookie(header: string | null | undefined, name: string): str
 }
 
 export function isSecureRequest(headers: Headers, url: string): boolean {
-  const forwarded = headers.get("x-forwarded-proto");
-  if (forwarded) return forwarded.split(",")[0].trim().toLowerCase() === "https";
+  // Forwarded headers are attacker-controlled unless the deployment explicitly
+  // places this app behind a proxy that overwrites them.
+  if (process.env.COMMANDER_TRUST_PROXY === "true") {
+    const forwarded = headers.get("x-forwarded-proto");
+    if (forwarded) return forwarded.split(",")[0].trim().toLowerCase() === "https";
+  }
   return url.toLowerCase().startsWith("https:");
 }
 
@@ -200,28 +211,50 @@ export function clearSessionCookie(secure: boolean): string {
 export type RequestVerdict = { ok: true } | { ok: false; status: number; reason: string };
 
 /** CSRF defence for state-changing requests. Non-browser clients send neither header. */
-export function checkStateChangingRequest(method: string, headers: Headers): RequestVerdict {
+export function checkStateChangingRequest(
+  method: string,
+  headers: Headers,
+  requestUrl?: string,
+): RequestVerdict {
   if (["GET", "HEAD", "OPTIONS"].includes(method.toUpperCase())) return { ok: true };
 
-  const site = headers.get("sec-fetch-site");
+  const site = headers.get("sec-fetch-site")?.toLowerCase();
   if (site && site !== "same-origin" && site !== "none") {
     return { ok: false, status: 403, reason: `cross-site request blocked (sec-fetch-site=${site})` };
   }
+
+  // Validate Origin whenever the browser supplies it, even if Fetch Metadata
+  // claims same-origin. Never derive the expected host from forwarded headers.
   const origin = headers.get("origin");
-  if (origin && !site) {
-    let originHost = "";
+  if (origin) {
+    let supplied: URL;
+    let expected: URL;
     try {
-      originHost = new URL(origin).host;
+      supplied = new URL(origin);
+      if (!requestUrl) return { ok: false, status: 403, reason: "request URL unavailable" };
+      expected = new URL(requestUrl);
+      if (process.env.COMMANDER_TRUST_PROXY === "true") {
+        const forwardedHost = headers.get("x-forwarded-host")?.split(",")[0].trim();
+        const forwardedProto = headers.get("x-forwarded-proto")?.split(",")[0].trim();
+        const trustedHost = forwardedHost || expected.host;
+        const trustedProto =
+          forwardedProto === "http" || forwardedProto === "https"
+            ? forwardedProto
+            : expected.protocol.slice(0, -1);
+        const trustedOrigin = new URL(`${trustedProto}://${trustedHost}`).origin;
+        if (supplied.origin !== trustedOrigin) {
+          return { ok: false, status: 403, reason: "origin mismatch" };
+        }
+        return { ok: true };
+      }
     } catch {
       return { ok: false, status: 403, reason: "invalid origin" };
     }
-    const hosts = [headers.get("host"), headers.get("x-forwarded-host")]
-      .filter((value): value is string => Boolean(value))
-      .flatMap((value) => value.split(",").map((host) => host.trim()));
-    if (!hosts.includes(originHost)) {
-      return { ok: false, status: 403, reason: `origin mismatch (${originHost})` };
+    if (supplied.origin !== expected.origin) {
+      return { ok: false, status: 403, reason: "origin mismatch" };
     }
   }
+
   const contentType = (headers.get("content-type") ?? "").toLowerCase();
   if (!contentType.startsWith("application/json")) {
     return { ok: false, status: 415, reason: "content-type must be application/json" };
@@ -230,9 +263,12 @@ export function checkStateChangingRequest(method: string, headers: Headers): Req
 }
 
 export function clientKey(headers: Headers): string {
+  // Forwarded IP headers are untrusted unless the operator explicitly enables
+  // a reverse proxy that overwrites them. Otherwise use one local bucket.
+  if (process.env.COMMANDER_TRUST_PROXY !== "true") return "local-client";
   const forwarded = headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0].trim() || "local";
-  return headers.get("x-real-ip") ?? "local";
+  if (forwarded) return forwarded.split(",")[0].trim() || "proxied-client";
+  return headers.get("x-real-ip") ?? "proxied-client";
 }
 
 /** In-memory failed-attempt limiter (per client key). Resets on restart. */

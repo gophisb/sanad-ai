@@ -2,7 +2,7 @@ import { requireOwnerApi } from "@/lib/auth";
 import { db } from "@/db";
 import { memories } from "@/db/schema";
 import { desc, eq } from "drizzle-orm";
-import { logEvent } from "@/lib/audit";
+import { logEvent, logEventStrict } from "@/lib/audit";
 import { asString, asStringArray } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +32,7 @@ export async function POST(request: Request) {
     if (!Number.isFinite(id)) {
       return Response.json({ ok: false, error: "معرّف غير صالح" }, { status: 400 });
     }
+    await logEventStrict("MEMORY_DELETE_REQUESTED", { actor: "owner", severity: "notice", detail: { id } });
     await db.delete(memories).where(eq(memories.id, id));
     await logEvent("MEMORY_DELETED", { actor: "owner", severity: "notice", detail: { id } });
     const rows = await db.select().from(memories).orderBy(desc(memories.pinned), desc(memories.id)).limit(200);
@@ -44,6 +45,7 @@ export async function POST(request: Request) {
     if (!Number.isFinite(id)) {
       return Response.json({ ok: false, error: "معرّف غير صالح" }, { status: 400 });
     }
+    await logEventStrict("MEMORY_PIN_REQUESTED", { actor: "owner", severity: "notice", detail: { id, pinned } });
     await db.update(memories).set({ pinned }).where(eq(memories.id, id));
     await logEvent("MEMORY_PINNED", { actor: "owner", detail: { id, pinned } });
     const rows = await db.select().from(memories).orderBy(desc(memories.pinned), desc(memories.id)).limit(200);
@@ -57,6 +59,7 @@ export async function POST(request: Request) {
   const kindRaw = asString(body.kind, "fact");
   const kind = KINDS.has(kindRaw) ? kindRaw : "fact";
   const tags = asStringArray(body.tags).slice(0, 8);
+  await logEventStrict("MEMORY_SAVE_REQUESTED", { actor: "owner", severity: "notice", detail: { kind, tags } });
   const [row] = await db
     .insert(memories)
     .values({ kind, content: content.slice(0, 4000), tags })

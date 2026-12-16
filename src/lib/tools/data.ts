@@ -1,5 +1,4 @@
-import fs from "node:fs";
-import { resolveScopedPath, formatBytes } from "@/lib/paths";
+import { resolveScopedPath, formatBytes, readScopedFile } from "@/lib/paths";
 import { normalizeArabic, searchTokens } from "@/lib/arabic";
 import { asNumber, asString, type ToolSpec } from "@/lib/types";
 
@@ -226,19 +225,15 @@ export const dataAnalyze: ToolSpec = {
     }
     let text = "";
     try {
-      if (fs.statSync(scoped.abs).size > ctx.policy.local_read.max_bytes) {
-        return {
-          ok: false,
-          summary: `الملف \`${scoped.rel}\` يتجاوز حد القراءة المسموح في السياسة.`,
-          error: "file exceeds local_read.max_bytes",
-        };
-      }
-      text = fs.readFileSync(scoped.abs, "utf8");
+      text = readScopedFile(scoped.abs, ctx.policy.local_read.max_bytes, false).content;
     } catch (error) {
+      const message = error instanceof Error ? error.message : "read failed";
       return {
         ok: false,
-        summary: `تعذّر فتح \`${scoped.rel}\`.`,
-        error: error instanceof Error ? error.message : "read failed",
+        summary: message === "file exceeds local_read.max_bytes"
+          ? "الملف " + scoped.rel + " يتجاوز حد القراءة المسموح في السياسة."
+          : "تعذّر فتح " + scoped.rel + ".",
+        error: message,
       };
     }
 
@@ -334,7 +329,8 @@ export const mailRead: ToolSpec = {
     }
     let messages: MailMessage[] = [];
     try {
-      const parsed: unknown = JSON.parse(fs.readFileSync(scoped.abs, "utf8"));
+      const loaded = readScopedFile(scoped.abs, ctx.policy.local_read.max_bytes, false);
+      const parsed: unknown = JSON.parse(loaded.content);
       if (Array.isArray(parsed)) {
         messages = parsed as MailMessage[];
       } else if (parsed && typeof parsed === "object") {
