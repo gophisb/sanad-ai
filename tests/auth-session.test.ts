@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildSessionCookie,
   checkStateChangingRequest,
+  clientKey,
   createSessionPayload,
   hashPassphrase,
   normalizePassphrase,
@@ -36,6 +37,19 @@ describe("owner authentication primitives", () => {
     expect(verifySessionToken(secret, token, 3, now)).toBeNull();
     expect(verifySessionToken(secret, token + "x", 2, now)).toBeNull();
     expect(verifySessionToken(secret, token, 2, now + 13 * 60 * 60 * 1000)).toBeNull();
+  });
+
+  it("does not trust spoofable forwarded IP headers unless a trusted proxy is configured", () => {
+    const previous = process.env.COMMANDER_TRUST_PROXY;
+    try {
+      delete process.env.COMMANDER_TRUST_PROXY;
+      expect(clientKey(new Headers({ "x-forwarded-for": "203.0.113.9" }))).toBe("local-client");
+      process.env.COMMANDER_TRUST_PROXY = "true";
+      expect(clientKey(new Headers({ "x-forwarded-for": "203.0.113.9, 10.0.0.1" }))).toBe("203.0.113.9");
+    } finally {
+      if (previous === undefined) delete process.env.COMMANDER_TRUST_PROXY;
+      else process.env.COMMANDER_TRUST_PROXY = previous;
+    }
   });
 
   it("sets HttpOnly and Secure cookie flags for HTTPS", () => {
