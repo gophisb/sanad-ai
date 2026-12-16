@@ -120,7 +120,7 @@ Example using `age` encryption and a recipient public key:
 ```sh
 umask 077
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
-pg_dump --format=custom --no-owner --dbname="$BACKUP_DATABASE_URL" > "commander-$STAMP.dump"
+pg_dump --format=custom --no-owner --host=127.0.0.1 --username=commander_backup --dbname=commander_ai > "commander-$STAMP.dump"
 age --recipient "$AGE_RECIPIENT" --output "commander-$STAMP.dump.age" "commander-$STAMP.dump"
 rm -f "commander-$STAMP.dump"
 ```
@@ -136,7 +136,7 @@ At least once before public launch, restore an encrypted backup into a disposabl
 
 ```sh
 age --decrypt --identity "$AGE_IDENTITY_FILE" "commander-backup.dump.age" \
-  | pg_restore --clean --if-exists --no-owner --dbname="$RESTORE_DATABASE_URL"
+  | pg_restore --clean --if-exists --no-owner --host=127.0.0.1 --username=commander_restore --dbname=commander_restore_test
 ```
 
 Verify the restored schema, owner credential record, policy, tasks, and audit trail. Then run the application's tests against the restored disposable database. Never restore over production during a drill. Record the backup timestamp, restore duration, validation result, and operator. Repeat periodically.
