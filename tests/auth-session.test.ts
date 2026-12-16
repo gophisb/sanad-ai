@@ -81,6 +81,20 @@ describe("owner authentication primitives", () => {
       origin: "https://commander.example",
       "sec-fetch-site": "same-origin",
     }), "https://commander.example/api/auth").ok).toBe(true);
+    const previous = process.env.COMMANDER_TRUST_PROXY;
+    try {
+      process.env.COMMANDER_TRUST_PROXY = "true";
+      expect(checkStateChangingRequest("POST", new Headers({
+        ...base,
+        origin: "https://commander.example",
+        "sec-fetch-site": "same-origin",
+        "x-forwarded-host": "commander.example",
+        "x-forwarded-proto": "https",
+      }), "http://internal:3000/api/auth").ok).toBe(true);
+    } finally {
+      if (previous === undefined) delete process.env.COMMANDER_TRUST_PROXY;
+      else process.env.COMMANDER_TRUST_PROXY = previous;
+    }
     expect(checkStateChangingRequest("POST", new Headers(base), "https://commander.example/api/auth").ok).toBe(true);
   });
 
