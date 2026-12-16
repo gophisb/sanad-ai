@@ -116,6 +116,31 @@ export function resolveScopedPath(rawPath: string, allowedDirs: string[]): Scope
   return { ok: true, abs: real, rel };
 }
 
+/**
+ * Read a previously scoped regular file through one file descriptor. O_NOFOLLOW
+ * prevents a final-component symlink swap between scope validation and open.
+ */
+export function readScopedFile(abs: string, maxBytes: number, truncate = true): { content: string; size: number; truncated: boolean } {
+  const noFollow = fs.constants.O_NOFOLLOW ?? 0;
+  const fd = fs.openSync(abs, fs.constants.O_RDONLY | noFollow);
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) throw new Error("not a regular file");
+    if (!truncate && stat.size > maxBytes) throw new Error("file exceeds local_read.max_bytes");
+    const length = Math.min(stat.size, maxBytes);
+    const buffer = Buffer.alloc(length);
+    let offset = 0;
+    while (offset < length) {
+      const count = fs.readSync(fd, buffer, offset, length - offset, offset);
+      if (count === 0) break;
+      offset += count;
+    }
+    return { content: buffer.subarray(0, offset).toString("utf8"), size: stat.size, truncated: stat.size > maxBytes };
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 export type FileEntry = { path: string; bytes: number; ext: string };
 
 const SKIP_DIRS = new Set([
