@@ -101,7 +101,7 @@ export async function verifyPassphrase(
   credential: OwnerCredential,
 ): Promise<boolean> {
   if (!isCredential(credential) || typeof passphrase !== "string" || passphrase.length === 0) return false;
-  if (passphrase.length > PASSPHRASE_MAX * 4) return false;
+  if (passphrase.length > PASSPHRASE_MAX) return false;
   const expected = Buffer.from(credential.hash, "base64");
   if (expected.length === 0) return false;
   const key = await scrypt(
