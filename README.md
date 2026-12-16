@@ -51,8 +51,8 @@ npm run build && npm run start
 | --- | --- | --- |
 | `DATABASE_URL` | اتصال PostgreSQL | نعم |
 | `COMMANDER_ROOT` | تثبيت جذر النطاق الأمني (يُنصح به في الإنتاج) | لا |
-| `COMMANDER_SETUP_TOKEN` | رمز عشوائي (≥ 32 بايتاً) مطلوب للإعداد الأولي عبر الشبكة؛ الإعداد المحلي loopback لا يحتاجه | لا |
-| `COMMANDER_SESSION_SECRET` | سر توقيع الجلسات (≥ 32 حرفاً) | لا |
+| `COMMANDER_SETUP_TOKEN` | رمز عشوائي (≥ 32 بايتاً) مطلوب دائماً للإعداد الأولي؛ لا يعتمد التحقق على ترويسة Host | لا |
+| `COMMANDER_SESSION_SECRET` | سر توقيع الجلسات (≥ 32 بايتاً)؛ عند غيابه يُولَّد ويُحفظ في PostgreSQL | لا |
 | `TEST_DATABASE_URL` | قاعدة الاختبارات (اسمها يجب أن يحتوي `test`) | لا |
 | `OPENAI_API_KEY` / `OPENROUTER_API_KEY` / `GROQ_API_KEY` / `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` | تخطيط بالنموذج (اختياري) | لا |
 | `TAVILY_API_KEY` / `BRAVE_SEARCH_API_KEY` / `SERPER_API_KEY` | بحث الإنترنت (اختياري) | لا |
