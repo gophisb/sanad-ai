@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { db } from "@/db";
 import { settings } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -40,17 +41,20 @@ export async function getSessionSecret(): Promise<Buffer> {
   }
 
   const [existing] = await db.select().from(settings).where(eq(settings.key, SESSION_SECRET_KEY)).limit(1);
-  if (typeof existing?.value === "string" && existing.value.length >= 40) {
-    return Buffer.from(existing.value, "base64url");
+  if (typeof existing?.value === "string") {
+    const decoded = Buffer.from(existing.value, "base64url");
+    if (decoded.length >= 32) return decoded;
   }
 
-  const generated = (await import("node:crypto")).randomBytes(48).toString("base64url");
+  const generated = crypto.randomBytes(48).toString("base64url");
   await db.insert(settings).values({ key: SESSION_SECRET_KEY, value: generated }).onConflictDoNothing();
   const [stored] = await db.select().from(settings).where(eq(settings.key, SESSION_SECRET_KEY)).limit(1);
-  if (typeof stored?.value !== "string" || stored.value.length < 40) {
+  if (typeof stored?.value !== "string") {
     throw new Error("Unable to initialise the session signing secret");
   }
-  return Buffer.from(stored.value, "base64url");
+  const decoded = Buffer.from(stored.value, "base64url");
+  if (decoded.length < 32) throw new Error("Stored session signing secret is invalid");
+  return decoded;
 }
 
 export async function verifyOwnerCookie(cookieHeader: string | null): Promise<boolean> {
