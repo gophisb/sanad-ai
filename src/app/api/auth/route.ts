@@ -120,7 +120,7 @@ export async function POST(request: Request) {
         return Response.json({ ok: false, error: "عبارة المرور غير صحيحة." }, { status: 401 });
       }
       limiter.reset(key);
-      await logEventStrict("OWNER_LOGIN", { actor: "owner", severity: "notice" });
+      await logEventStrict("OWNER_LOGIN_SESSION_REQUESTED", { actor: "owner", severity: "notice" });
       const secret = await getSessionSecret();
       const token = signSession(secret, createSessionPayload(credential.version));
       return Response.json({ ok: true }, { headers: { "set-cookie": responseCookie(request, token), "cache-control": "no-store" } });
