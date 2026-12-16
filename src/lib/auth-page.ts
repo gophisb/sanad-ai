@@ -1,11 +1,23 @@
-/**
- * Open local mode (owner passphrase removed on request).
- * Page guards are intentional no-ops so every screen renders directly.
- */
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { verifyOwnerCookie } from "@/lib/auth";
+
 export async function requireOwnerPage(): Promise<void> {
-  /* no authentication gate */
+  const requestHeaders = await headers();
+  let authenticated = false;
+  try {
+    authenticated = await verifyOwnerCookie(requestHeaders.get("cookie"));
+  } catch {
+    authenticated = false;
+  }
+  if (!authenticated) redirect("/login");
 }
 
 export async function isOwnerAuthenticated(): Promise<boolean> {
-  return true;
+  const requestHeaders = await headers();
+  try {
+    return await verifyOwnerCookie(requestHeaders.get("cookie"));
+  } catch {
+    return false;
+  }
 }
