@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { defaultPolicy } from "@/lib/policy";
 import { dataAnalyze, mailRead } from "@/lib/tools/data";
 import { fileRead, fileWrite, projectAudit, workspaceList } from "@/lib/tools/fs";
+import { readScopedFile } from "@/lib/paths";
 import type { SecurityPolicy, ToolContext } from "@/lib/types";
 
 const ROOT = process.env.COMMANDER_ROOT as string;
@@ -27,6 +28,17 @@ describe("file tools", () => {
     );
     expect(big.ok).toBe(true);
     expect(big.data?.truncated).toBe(true);
+  });
+
+  it("scoped descriptor reads reject a final-component symlink", () => {
+    const target = path.join(ROOT, "workspace/notes.md");
+    const link = path.join(ROOT, "workspace/notes-link-test.md");
+    fs.symlinkSync(target, link);
+    try {
+      expect(() => readScopedFile(link, 1024, true)).toThrow();
+    } finally {
+      fs.rmSync(link, { force: true });
+    }
   });
 
   it("file.read refuses secrets and out-of-scope files", async () => {
