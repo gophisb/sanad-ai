@@ -71,7 +71,7 @@ export default function AuthPanel() {
           <input type="password" autoComplete="new-password" value={confirmPassphrase} onChange={(e) => setConfirmPassphrase(e.target.value)} maxLength={256} className="w-full rounded-xl border border-white/10 bg-slate-950 px-4 py-3 text-sm text-white outline-none focus:border-emerald-400" />
         </div>
         <div>
-          <label className="mb-2 block text-xs text-slate-300">رمز الإعداد (إذا ضبطته في متغيرات البيئة)</label>
+          <label className="mb-2 block text-xs text-slate-300">رمز الإعداد الأولي (إلزامي)</label>
           <input type="password" autoComplete="off" value={setupToken} onChange={(e) => setSetupToken(e.target.value)} maxLength={256} className="w-full rounded-xl border border-white/10 bg-slate-950 px-4 py-3 text-sm text-white outline-none focus:border-emerald-400" />
         </div>
       </>}
