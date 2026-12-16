@@ -53,7 +53,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const csrf = checkStateChangingRequest("POST", request.headers);
+  const csrf = checkStateChangingRequest("POST", request.headers, request.url);
   if (!csrf.ok) {
     return Response.json({ ok: false, error: "تم رفض الطلب لأسباب أمنية." }, { status: csrf.status });
   }
