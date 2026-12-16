@@ -183,8 +183,12 @@ export function readCookie(header: string | null | undefined, name: string): str
 }
 
 export function isSecureRequest(headers: Headers, url: string): boolean {
-  const forwarded = headers.get("x-forwarded-proto");
-  if (forwarded) return forwarded.split(",")[0].trim().toLowerCase() === "https";
+  // Forwarded headers are attacker-controlled unless the deployment explicitly
+  // places this app behind a proxy that overwrites them.
+  if (process.env.COMMANDER_TRUST_PROXY === "true") {
+    const forwarded = headers.get("x-forwarded-proto");
+    if (forwarded) return forwarded.split(",")[0].trim().toLowerCase() === "https";
+  }
   return url.toLowerCase().startsWith("https:");
 }
 
@@ -207,28 +211,36 @@ export function clearSessionCookie(secure: boolean): string {
 export type RequestVerdict = { ok: true } | { ok: false; status: number; reason: string };
 
 /** CSRF defence for state-changing requests. Non-browser clients send neither header. */
-export function checkStateChangingRequest(method: string, headers: Headers): RequestVerdict {
+export function checkStateChangingRequest(
+  method: string,
+  headers: Headers,
+  requestUrl?: string,
+): RequestVerdict {
   if (["GET", "HEAD", "OPTIONS"].includes(method.toUpperCase())) return { ok: true };
 
-  const site = headers.get("sec-fetch-site");
+  const site = headers.get("sec-fetch-site")?.toLowerCase();
   if (site && site !== "same-origin" && site !== "none") {
     return { ok: false, status: 403, reason: `cross-site request blocked (sec-fetch-site=${site})` };
   }
+
+  // Validate Origin whenever the browser supplies it, even if Fetch Metadata
+  // claims same-origin. Never derive the expected host from forwarded headers.
   const origin = headers.get("origin");
-  if (origin && !site) {
-    let originHost = "";
+  if (origin) {
+    let supplied: URL;
+    let expected: URL;
     try {
-      originHost = new URL(origin).host;
+      supplied = new URL(origin);
+      if (!requestUrl) return { ok: false, status: 403, reason: "request URL unavailable" };
+      expected = new URL(requestUrl);
     } catch {
       return { ok: false, status: 403, reason: "invalid origin" };
     }
-    const hosts = [headers.get("host"), headers.get("x-forwarded-host")]
-      .filter((value): value is string => Boolean(value))
-      .flatMap((value) => value.split(",").map((host) => host.trim()));
-    if (!hosts.includes(originHost)) {
-      return { ok: false, status: 403, reason: `origin mismatch (${originHost})` };
+    if (supplied.origin !== expected.origin) {
+      return { ok: false, status: 403, reason: "origin mismatch" };
     }
   }
+
   const contentType = (headers.get("content-type") ?? "").toLowerCase();
   if (!contentType.startsWith("application/json")) {
     return { ok: false, status: 415, reason: "content-type must be application/json" };
