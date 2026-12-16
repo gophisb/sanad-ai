@@ -36,17 +36,20 @@ function responseCookie(request: Request, token: string): string {
 }
 
 export async function GET(request: Request) {
-  let authenticated = false;
-  let setupRequired = false;
   try {
-    authenticated = await verifyOwnerCookie(request.headers.get("cookie"));
-    setupRequired = !(await getOwnerCredential());
+    const credential = await getOwnerCredential();
+    const authenticated = credential
+      ? await verifyOwnerCookie(request.headers.get("cookie"))
+      : false;
+    return Response.json({ ok: true, authenticated, setupRequired: !credential }, {
+      headers: { "cache-control": "no-store" },
+    });
   } catch {
-    setupRequired = true;
+    return Response.json(
+      { ok: false, error: "خدمة المصادقة غير متاحة حالياً؛ تحقق من اتصال قاعدة البيانات." },
+      { status: 503, headers: { "cache-control": "no-store" } },
+    );
   }
-  return Response.json({ ok: true, authenticated, setupRequired }, {
-    headers: { "cache-control": "no-store" },
-  });
 }
 
 export async function POST(request: Request) {
