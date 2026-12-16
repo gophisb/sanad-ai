@@ -25,6 +25,7 @@ describe("owner authentication primitives", () => {
     const credential = await hashPassphrase("correct horse battery", 3);
     expect(await verifyPassphrase("correct horse battery", credential)).toBe(true);
     expect(await verifyPassphrase("wrong passphrase", credential)).toBe(false);
+    expect(await verifyPassphrase("x".repeat(257), credential)).toBe(false);
     expect(await verifyPassphrase("correct horse battery", { ...credential, n: 1_000_000 })).toBe(false);
   });
 
