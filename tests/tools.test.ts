@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { defaultPolicy } from "@/lib/policy";
 import { dataAnalyze, mailRead } from "@/lib/tools/data";
 import { fileRead, fileWrite, projectAudit, workspaceList } from "@/lib/tools/fs";
-import { readScopedFile } from "@/lib/paths";
+import { readScopedFile, resolveScopedPath } from "@/lib/paths";
 import type { SecurityPolicy, ToolContext } from "@/lib/types";
 
 const ROOT = process.env.COMMANDER_ROOT as string;
@@ -28,6 +28,18 @@ describe("file tools", () => {
     );
     expect(big.ok).toBe(true);
     expect(big.data?.truncated).toBe(true);
+  });
+
+  it("scoped path resolution rejects a symlinked ancestor directory", () => {
+    const target = path.join(ROOT, "workspace/data");
+    const link = path.join(ROOT, "workspace/ancestor-link-test");
+    fs.symlinkSync(target, link, "dir");
+    try {
+      const result = resolveScopedPath("workspace/ancestor-link-test/sales.csv", ["workspace"]);
+      expect(result.ok).toBe(false);
+    } finally {
+      fs.rmSync(link, { recursive: true, force: true });
+    }
   });
 
   it("scoped descriptor reads reject a final-component symlink", () => {
