@@ -51,13 +51,15 @@ export default function Console({
       setError("اكتب طلباً واضحاً أولاً.");
       return;
     }
+    const approveCloudModelForThisTask = useLlm;
+    setUseLlm(false); // consent is one-shot; never carry it into the next task
     setBusy(true);
     setError(null);
     try {
       const response = await fetch("/api/command", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ command, useLlm }),
+        body: JSON.stringify({ command, useLlm: approveCloudModelForThisTask }),
       });
       const data = (await response.json()) as {
         ok: boolean;
@@ -143,7 +145,7 @@ export default function Console({
                     ? "لا يوجد مزوّد مهيأ — المخطِّط المحلي يعمل بالكامل دون إنترنت."
                     : !policy.cloud_model.enabled
                       ? "معطّل في السياسة الأمنية."
-                      : `المزوّد: ${provider.label} (${provider.model}) — موافقتك هنا هي الإذن بإرسال نص الطلب فقط.`}
+                      : `المزوّد: ${provider.label} (${provider.model}) — هذه موافقة لمرة واحدة لهذا الطلب فقط؛ لن تُستخدم تلقائياً في الطلب التالي.`}
                 </span>
               </span>
             </label>
