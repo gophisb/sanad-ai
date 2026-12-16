@@ -1,9 +1,9 @@
 # COMMANDER AI — Security Hardening Report
 
 **Date:** 2026-12-16  
-**Target branch:** `security/hardening-2026-12-16`  
+**Original target branch:** `security/hardening-2026-12-16`  
 **Base:** `main`  
-**Status:** First hardening pass merged into `main` via PR #8 on 2026-12-16. Follow-up review is being developed separately.
+**Status:** First hardening pass merged into `main` via PR #8; static symlink-ancestor hardening merged via PR #9 on 2026-12-16.
 
 ## 1. Confirmed findings in the inspected main branch
 
@@ -69,7 +69,7 @@ The service worker caches only the offline shell and icon; it does not cache API
 1. **Database privilege separation:** the application DB role should not be a PostgreSQL superuser. Audit triggers can be bypassed by a superuser.
 2. **Audit failure behavior:** ordinary telemetry through `logEvent` still reports and swallows insert failures; sensitive operations now use `logEventStrict` before the side effect and require the append-only DB guard to be active. This is a durable intent record, not an atomic transaction covering the side effect; a full transaction-level audit review remains.
 3. **Persistent rate limiting:** login and API limiters are in-memory and reset on process restart; serverless/multi-instance deployments need shared persistent limits.
-4. **File-operation races:** reads use descriptor-based access with `O_NOFOLLOW` for the final path component, and reads enforce size limits against the opened descriptor. The follow-up branch additionally rejects static symlinks in every existing path component. This does not eliminate a concurrent ancestor-directory replacement race; descriptor-relative `openat2`-style enforcement or equivalent OS isolation is still required for a strong race-free guarantee.
+4. **File-operation races:** reads use descriptor-based access with `O_NOFOLLOW` for the final path component, and reads enforce size limits against the opened descriptor. PR #9 additionally rejects static symlinks in every existing path component. This does not eliminate a concurrent ancestor-directory replacement race; descriptor-relative `openat2`-style enforcement or equivalent OS isolation is still required for a strong race-free guarantee.
 5. **Branch protection:** `main` currently has no verified branch-protection/ruleset requirement. Configure required CI checks and prohibit direct pushes before production work.
 6. **Secret history scan:** searches of the current default-branch source for common GitHub token, AWS key, OpenAI-style key, and private-key-block signatures returned no matches. This is not a full Git-history scan; run a history-wide scanner against every reachable ref and rotate any credential ever committed.
 7. **Deployment hardening:** production requires HTTPS, a trusted reverse proxy configuration if used, strong environment secrets, database backups, and an explicit private network boundary.
@@ -90,4 +90,4 @@ For production, also set `COMMANDER_SESSION_SECRET` to at least 32 random bytes 
 
 ---
 
-**Conclusion:** PR #8 closed the confirmed open-authentication exposure and several related privacy/resource-control issues and is merged. The follow-up branch adds static symlink-ancestor rejection and a regression test. This remains a staged hardening effort, not a security certification or permission for unrestricted public internet exposure.
+**Conclusion:** PR #8 closed the confirmed open-authentication exposure and several related privacy/resource-control issues and is merged. PR #9 added static symlink-ancestor rejection and a regression test; both PRs are merged into `main`. This remains a staged hardening effort, not a security certification or permission for unrestricted public internet exposure.
