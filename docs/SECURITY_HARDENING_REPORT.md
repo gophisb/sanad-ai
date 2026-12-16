@@ -70,7 +70,7 @@ The service worker caches only the offline shell and icon; it does not cache API
 
 ## 5. Remaining risks — not yet closed
 
-1. **Database privilege separation:** the application DB role should not be a PostgreSQL superuser. Audit triggers can be bypassed by a superuser.
+1. **Database privilege separation:** the application DB role must not be a PostgreSQL superuser, database owner, or table owner. The least-privilege setup script exists, but the live runtime role has not been inspected; `.env.example` still shows a `postgres:postgres` local-development URL. Production role enforcement remains unverified.
 2. **Audit failure behavior:** ordinary telemetry through `logEvent` still reports and swallows insert failures; sensitive operations now use `logEventStrict` before the side effect and require the append-only DB guard to be active. This is a durable intent record, not an atomic transaction covering the side effect; a full transaction-level audit review remains.
 3. **Persistent rate limiting:** login and API limiters are in-memory and reset on process restart; multi-instance/serverless deployments still need shared persistent limits or enforced ingress limits.
 4. **File-operation races:** reads use descriptor-based access with `O_NOFOLLOW` for the final path component, and reads enforce size limits against the opened descriptor. PR #9 additionally rejects static symlinks in every existing path component. This does not eliminate a concurrent ancestor-directory replacement race; descriptor-relative `openat2`-style enforcement or equivalent OS isolation is still required for a strong race-free guarantee.
