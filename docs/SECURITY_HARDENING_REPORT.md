@@ -52,8 +52,7 @@ The service worker caches only the offline shell and icon; it does not cache API
 
 ## 4. Verification
 
-- CI on an intermediate hardening commit completed successfully: TypeScript check, lint, Vitest, and Next.js build all passed.
-- CI is also running against the current PR head; do not merge until that exact head has a successful run.
+- Full CI passed on current PR head `c75c907`: `npm ci`, TypeScript check, lint, Vitest, and Next.js build all succeeded.
 - No live production deployment or real-browser login test has been performed in this pass.
 
 ## 5. Remaining risks — not yet closed
