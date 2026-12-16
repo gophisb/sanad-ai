@@ -8,7 +8,7 @@ import {
   type TaskStepRow,
 } from "@/db/schema";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
-import { logEvent } from "@/lib/audit";
+import { logEvent, logEventStrict } from "@/lib/audit";
 import { evaluateGate } from "@/lib/gate";
 import { planTask } from "@/lib/planner";
 import { getPolicy } from "@/lib/policy";
@@ -325,6 +325,13 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
       previous: previousSummaries(detail.steps),
       policy,
     };
+
+    // Record intent durably before invoking any tool with possible side effects.
+    await logEventStrict("TOOL_EXECUTION_STARTED", {
+      actor: "owner",
+      severity: "notice",
+      detail: { taskId, stepId: step.id, tool: spec.name, gateRule, risk: spec.risk },
+    });
 
     const startedAt = Date.now();
     let result: ToolResult;
