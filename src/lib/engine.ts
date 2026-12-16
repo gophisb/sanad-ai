@@ -402,7 +402,13 @@ export async function decideApproval(
   if (!detail) return { ok: false, error: "المهمة غير موجودة" };
   const step = detail.steps.find((item) => item.id === stepId);
   if (!step) return { ok: false, error: "الخطوة غير موجودة" };
+  if (step.status !== "awaiting_approval") return { ok: false, error: NOT_AWAITING };
   const cleanNote = note ? note.slice(0, 500) : null;
+  await logEventStrict("APPROVAL_DECISION_REQUESTED", {
+    actor: "owner",
+    severity: "notice",
+    detail: { taskId, stepId, tool: step.tool, decision, note: cleanNote },
+  });
   const awaiting = and(
     eq(taskSteps.id, stepId),
     eq(taskSteps.taskId, taskId),
@@ -471,6 +477,7 @@ export async function applyTaskAction(
     if (!["pending", "running", "awaiting_approval"].includes(status)) {
       return { ok: false, error: "لا يمكن الإيقاف المؤقت في هذه الحالة" };
     }
+    await logEventStrict("TASK_PAUSE_REQUESTED", { actor: "owner", severity: "notice", detail: { taskId } });
     await setTaskStatus(taskId, "paused");
     await logEvent("TASK_PAUSED", { actor: "owner", severity: "notice", detail: { taskId } });
     return { ok: true, task: await getTaskDetail(taskId) };
@@ -478,6 +485,7 @@ export async function applyTaskAction(
 
   if (action === "resume") {
     if (status !== "paused") return { ok: false, error: "المهمة ليست متوقفة مؤقتاً" };
+    await logEventStrict("TASK_RESUME_REQUESTED", { actor: "owner", severity: "notice", detail: { taskId } });
     await setTaskStatus(taskId, "running");
     await logEvent("TASK_RESUMED", { actor: "owner", severity: "notice", detail: { taskId } });
     return { ok: true, task: await runTask(taskId) };
@@ -486,6 +494,7 @@ export async function applyTaskAction(
   if (action === "cancel") {
     if (TERMINAL.has(status)) return { ok: false, error: "المهمة منتهية بالفعل" };
     // Completed history is preserved: only steps that never ran are cancelled.
+    await logEventStrict("TASK_CANCEL_REQUESTED", { actor: "owner", severity: "notice", detail: { taskId } });
     await db
       .update(taskSteps)
       .set({ status: "cancelled", finishedAt: new Date() })
@@ -509,6 +518,7 @@ export async function applyTaskAction(
       return { ok: false, error: "لا توجد خطوات قابلة لإعادة المحاولة" };
     }
     // Approvals are single-use: a retried step goes back through the gate.
+    await logEventStrict("TASK_RETRY_REQUESTED", { actor: "owner", severity: "notice", detail: { taskId, steps: retryable.map((step) => step.id) } });
     await db
       .update(taskSteps)
       .set({
