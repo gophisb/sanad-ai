@@ -34,7 +34,7 @@
 - First-run setup and login/logout API, Arabic login screen, scrypt password hashing, HMAC-signed HttpOnly session cookie, 12-hour expiry, version-based global session invalidation, CSRF checks, bounded auth request body, and failed-login lockout.
 - First-run setup requires a high-entropy `COMMANDER_SETUP_TOKEN` (at least 32 bytes) in every environment. The implementation does not trust a spoofable `Host` header to infer loopback.
 - Forwarded client IP headers are trusted for rate limiting only when `COMMANDER_TRUST_PROXY=true`; otherwise requests share a local rate-limit bucket.
-- Cloud-model consent is one-shot per submitted task; the default policy marks approval as required.
+- Cloud-model consent is one-shot per submitted task; the default policy marks approval as required. The consent UI discloses that the request text, tool catalog, and workspace file names are sent to the selected provider; file contents are not included by the planner.
 - Gemini API key moved out of URL and into `x-goog-api-key`.
 - Mail JSON size is checked before parsing.
 - Added tests for session primitives, CSRF, credential parameter bounds, trusted-proxy behavior, cloud-model approval default, and oversized mail rejection.
