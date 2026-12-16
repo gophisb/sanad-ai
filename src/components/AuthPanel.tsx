@@ -46,7 +46,7 @@ export default function AuthPanel() {
     }
   }
 
-  if (!status) return <p className="text-sm text-slate-400">جارٍ التحقق من حالة الحماية…</p>;
+  if (!status) return <section className="space-y-3 rounded-3xl border border-white/10 bg-white/[0.03] p-6">{error ? <p role="alert" className="text-sm text-rose-300">{error}</p> : <p className="text-sm text-slate-400">جارٍ التحقق من حالة الحماية…</p>}</section>;
 
   if (status.authenticated) {
     return (
