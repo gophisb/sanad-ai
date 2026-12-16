@@ -100,6 +100,23 @@ describe("data tools", () => {
     expect((await dataAnalyze.run({ path: "src/secret.ts" }, ctx())).ok).toBe(false);
   });
 
+  it("mail.read enforces the local_read byte limit before loading JSON", async () => {
+    const target = path.join(ROOT, "workspace/emails-oversized.json");
+    fs.writeFileSync(target, JSON.stringify([{ body: "x".repeat(2048) }]));
+    try {
+      const result = await mailRead.run(
+        { path: "workspace/emails-oversized.json", query: "" },
+        ctx((policy) => {
+          policy.local_read.max_bytes = 1024;
+        }),
+      );
+      expect(result.ok).toBe(false);
+      expect(result.error).toBe("file exceeds local_read.max_bytes");
+    } finally {
+      fs.rmSync(target, { force: true });
+    }
+  });
+
   it("mail.read filters by explicit tokens (R-14)", async () => {
     const all = await mailRead.run({ query: "" }, ctx());
     expect(all.data).toMatchObject({ total: 10, matched: 10 });
