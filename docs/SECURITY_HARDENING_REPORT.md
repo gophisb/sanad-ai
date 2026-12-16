@@ -59,7 +59,7 @@ The service worker caches only the offline shell and icon; it does not cache API
 ## 5. Remaining risks — not yet closed
 
 1. **Database privilege separation:** the application DB role should not be a PostgreSQL superuser. Audit triggers can be bypassed by a superuser.
-2. **Audit failure behavior:** `logEvent` intentionally swallows insert failures. Sensitive operations need a deliberate fail-closed audit policy.
+2. **Audit failure behavior:** ordinary telemetry through `logEvent` still reports and swallows insert failures; sensitive operations now use `logEventStrict` before the side effect and require the append-only DB guard to be active. A full transaction-level audit review remains.
 3. **Persistent rate limiting:** login and API limiters are in-memory and reset on process restart; serverless/multi-instance deployments need shared persistent limits.
 4. **File-operation races:** path resolution blocks traversal and symlink escapes, but filesystem operations still need a dedicated race-resistant review for concurrent symlink replacement.
 5. **Branch protection:** `main` currently has no verified branch-protection/ruleset requirement. Configure required CI checks and prohibit direct pushes before production work.
