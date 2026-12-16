@@ -236,8 +236,16 @@ export function checkStateChangingRequest(
       if (process.env.COMMANDER_TRUST_PROXY === "true") {
         const forwardedHost = headers.get("x-forwarded-host")?.split(",")[0].trim();
         const forwardedProto = headers.get("x-forwarded-proto")?.split(",")[0].trim();
-        if (forwardedHost) expected.host = forwardedHost;
-        if (forwardedProto === "http" || forwardedProto === "https") expected.protocol = `${forwardedProto}:`;
+        const trustedHost = forwardedHost || expected.host;
+        const trustedProto =
+          forwardedProto === "http" || forwardedProto === "https"
+            ? forwardedProto
+            : expected.protocol.slice(0, -1);
+        const trustedOrigin = new URL(`${trustedProto}://${trustedHost}`).origin;
+        if (supplied.origin !== trustedOrigin) {
+          return { ok: false, status: 403, reason: "origin mismatch" };
+        }
+        return { ok: true };
       }
     } catch {
       return { ok: false, status: 403, reason: "invalid origin" };
