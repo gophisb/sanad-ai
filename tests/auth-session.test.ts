@@ -5,6 +5,7 @@ import {
   clientKey,
   createSessionPayload,
   hashPassphrase,
+  isSecureRequest,
   normalizePassphrase,
   signSession,
   validatePassphrase,
@@ -51,6 +52,36 @@ describe("owner authentication primitives", () => {
       if (previous === undefined) delete process.env.COMMANDER_TRUST_PROXY;
       else process.env.COMMANDER_TRUST_PROXY = previous;
     }
+  });
+
+  it("does not trust spoofed forwarded protocol unless a trusted proxy is configured", () => {
+    const previous = process.env.COMMANDER_TRUST_PROXY;
+    try {
+      delete process.env.COMMANDER_TRUST_PROXY;
+      expect(isSecureRequest(new Headers({ "x-forwarded-proto": "https" }), "http://internal:3000")).toBe(false);
+      process.env.COMMANDER_TRUST_PROXY = "true";
+      expect(isSecureRequest(new Headers({ "x-forwarded-proto": "https, http" }), "http://internal:3000")).toBe(true);
+      expect(isSecureRequest(new Headers({ "x-forwarded-proto": "http" }), "https://commander.example")).toBe(false);
+    } finally {
+      if (previous === undefined) delete process.env.COMMANDER_TRUST_PROXY;
+      else process.env.COMMANDER_TRUST_PROXY = previous;
+    }
+  });
+
+  it("validates Origin against the request URL and ignores spoofed forwarded hosts", () => {
+    const base = { "content-type": "application/json" };
+    expect(checkStateChangingRequest("POST", new Headers({
+      ...base,
+      origin: "https://attacker.example",
+      "sec-fetch-site": "same-origin",
+      "x-forwarded-host": "attacker.example",
+    }), "https://commander.example/api/auth").ok).toBe(false);
+    expect(checkStateChangingRequest("POST", new Headers({
+      ...base,
+      origin: "https://commander.example",
+      "sec-fetch-site": "same-origin",
+    }), "https://commander.example/api/auth").ok).toBe(true);
+    expect(checkStateChangingRequest("POST", new Headers(base), "https://commander.example/api/auth").ok).toBe(true);
   });
 
   it("sets HttpOnly and Secure cookie flags for HTTPS", () => {
