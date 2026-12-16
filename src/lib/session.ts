@@ -233,6 +233,12 @@ export function checkStateChangingRequest(
       supplied = new URL(origin);
       if (!requestUrl) return { ok: false, status: 403, reason: "request URL unavailable" };
       expected = new URL(requestUrl);
+      if (process.env.COMMANDER_TRUST_PROXY === "true") {
+        const forwardedHost = headers.get("x-forwarded-host")?.split(",")[0].trim();
+        const forwardedProto = headers.get("x-forwarded-proto")?.split(",")[0].trim();
+        if (forwardedHost) expected.host = forwardedHost;
+        if (forwardedProto === "http" || forwardedProto === "https") expected.protocol = `${forwardedProto}:`;
+      }
     } catch {
       return { ok: false, status: 403, reason: "invalid origin" };
     }
