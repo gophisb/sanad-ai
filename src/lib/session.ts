@@ -237,9 +237,12 @@ export function checkStateChangingRequest(method: string, headers: Headers): Req
 }
 
 export function clientKey(headers: Headers): string {
+  // Forwarded IP headers are untrusted unless the operator explicitly enables
+  // a reverse proxy that overwrites them. Otherwise use one local bucket.
+  if (process.env.COMMANDER_TRUST_PROXY !== "true") return "local-client";
   const forwarded = headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0].trim() || "local";
-  return headers.get("x-real-ip") ?? "local";
+  if (forwarded) return forwarded.split(",")[0].trim() || "proxied-client";
+  return headers.get("x-real-ip") ?? "proxied-client";
 }
 
 /** In-memory failed-attempt limiter (per client key). Resets on restart. */
