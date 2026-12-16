@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import TaskPanel from "@/components/TaskPanel";
+import SanadPhoneLayer from "@/components/SanadPhoneLayer";
 import VoiceInputButton from "@/components/VoiceInputButton";
 import type { SecurityPolicy } from "@/lib/types";
 import type { AuditJson, TaskDetailJson } from "@/lib/view";
@@ -175,6 +176,8 @@ export default function Console({
             </p>
           </section>
         )}
+
+        <SanadPhoneLayer />
       </div>
 
       <aside className="space-y-5">
