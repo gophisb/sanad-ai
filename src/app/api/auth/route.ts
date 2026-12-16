@@ -5,6 +5,31 @@ import { logEvent } from "@/lib/audit";
 export const dynamic = "force-dynamic";
 
 const limiter = new AttemptLimiter(5, 15 * 60_000, 15 * 60_000);
+const MAX_AUTH_BODY_BYTES = 8_192;
+
+async function readAuthBody(request: Request): Promise<Record<string, unknown>> {
+  const reader = request.body?.getReader();
+  if (!reader) throw new Error("invalid_body");
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_AUTH_BODY_BYTES) {
+        await reader.cancel();
+        throw new Error("body_too_large");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("invalid_body");
+  return parsed as Record<string, unknown>;
+}
 
 function responseCookie(request: Request, token: string): string {
   return buildSessionCookie(token, isSecureRequest(request.headers, request.url));
@@ -39,8 +64,19 @@ export async function POST(request: Request) {
     });
   }
 
+  let body: Record<string, unknown>;
   try {
-    const body = await request.json() as Record<string, unknown>;
+    const declaredLength = Number(request.headers.get("content-length") ?? "0");
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_AUTH_BODY_BYTES) {
+      return Response.json({ ok: false, error: "حجم طلب المصادقة أكبر من الحد المسموح." }, { status: 413 });
+    }
+    body = await readAuthBody(request);
+  } catch (error) {
+    const tooLarge = error instanceof Error && error.message === "body_too_large";
+    return Response.json({ ok: false, error: tooLarge ? "حجم طلب المصادقة أكبر من الحد المسموح." : "صيغة طلب المصادقة غير صالحة." }, { status: tooLarge ? 413 : 400 });
+  }
+
+  try {
     const action = typeof body.action === "string" ? body.action : "";
 
     if (action === "setup") {
