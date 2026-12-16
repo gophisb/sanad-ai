@@ -63,7 +63,7 @@ The service worker caches only the offline shell and icon; it does not cache API
 3. **Persistent rate limiting:** login and API limiters are in-memory and reset on process restart; serverless/multi-instance deployments need shared persistent limits.
 4. **File-operation races:** reads and writes now use descriptor-based access with `O_NOFOLLOW` for the final path component, and reads enforce size limits against the opened descriptor. A dedicated review of concurrent replacement of ancestor directories is still required.
 5. **Branch protection:** `main` currently has no verified branch-protection/ruleset requirement. Configure required CI checks and prohibit direct pushes before production work.
-6. **Secret history scan:** this pass did not independently complete a full-history secret scan. Run it against every reachable ref and rotate any credential ever committed.
+6. **Secret history scan:** searches of the current default-branch source for common GitHub token, AWS key, OpenAI-style key, and private-key-block signatures returned no matches. This is not a full Git-history scan; run a history-wide scanner against every reachable ref and rotate any credential ever committed.
 7. **Deployment hardening:** production requires HTTPS, a trusted reverse proxy configuration if used, strong environment secrets, database backups, and an explicit private network boundary.
 8. **Independent security review:** no external penetration test has been performed.
 
