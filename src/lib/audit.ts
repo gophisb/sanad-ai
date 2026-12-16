@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { auditEvents } from "@/db/schema";
 import { desc } from "drizzle-orm";
+import { auditGuardActive } from "@/lib/dbguard";
 
 export type AuditSeverity = "info" | "notice" | "warning" | "critical";
 
@@ -37,6 +38,9 @@ export async function logEventStrict(
   event: string,
   options: { actor?: string; severity?: AuditSeverity; detail?: Record<string, unknown> } = {},
 ): Promise<void> {
+  if (!(await auditGuardActive())) {
+    throw new Error("Append-only audit guard is not active; sensitive operation blocked");
+  }
   await db.insert(auditEvents).values({
     event,
     actor: options.actor ?? "system",
