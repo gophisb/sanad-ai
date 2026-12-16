@@ -30,6 +30,12 @@ export async function getOwnerCredential(): Promise<OwnerCredential | null> {
   return candidate as OwnerCredential;
 }
 
+export async function createOwnerCredentialOnce(credential: OwnerCredential): Promise<boolean> {
+  const inserted = await db.insert(settings).values({ key: CREDENTIAL_KEY, value: credential })
+    .onConflictDoNothing().returning({ key: settings.key });
+  return inserted.length === 1;
+}
+
 export async function saveOwnerCredential(credential: OwnerCredential): Promise<void> {
   await db.insert(settings).values({ key: CREDENTIAL_KEY, value: credential })
     .onConflictDoUpdate({ target: settings.key, set: { value: credential, updatedAt: new Date() } });
