@@ -3,7 +3,7 @@
 **Date:** 2026-12-16  
 **Original target branch:** `security/hardening-2026-12-16`  
 **Base:** `main`  
-**Status:** First hardening pass merged into `main` via PR #8; static symlink-ancestor hardening merged via PR #9 on 2026-12-16.
+**Status:** PR #8 (authentication/privacy hardening), PR #9 (static symlink-ancestor rejection), PR #10 (report correction), and PR #11 (task-lock pool isolation) are merged. This is still **not approved for public exposure**; production controls and several code-level risks remain unverified or open.
 
 ## 1. Confirmed findings in the inspected main branch
 
@@ -63,17 +63,20 @@ The service worker caches only the offline shell and icon; it does not cache API
 - PR #9 added rejection of static symlinked ancestor paths and a regression test; its CI run #128 (`49913330533`) passed on commit `60723a44330273ebe1eafc3e9ce70d06f46e2c6d`. PR #9 merged into `main` at `051606c5db004ac6d99b44c0cf9aa1dcf7821ddb`.
 - The regression suite includes proxy-header trust and CSRF Origin checks; the prior failing proxy-origin test was corrected and the latest run passed.
 - The dependency audit still reports the moderate development-tool chain described above; no high or critical findings were reported.
-- No live production deployment or real-browser login test has been performed in this pass.
+- PR #10 (documentation correction) merged at `020977d9d3fd7e3f2c10d592019002f9cc7aa499`; its PR and post-merge CI runs #133 (`49913686997`) and #130 (`49913596780`) completed successfully.
+- PR #11 isolates long-lived PostgreSQL advisory-lock connections from the application query pool (application pool max 10; lock pool max 5). Both PR CI runs #138 (`49916273469`) and #139 (`49916301303`) passed on head `84718b4c540f35dd1bb9a73b4305257e81cb23d6`; merge commit is `04e47c1947b24473f55711c7d9204a26c909fe0e`. Post-merge CI was queued at the time of this report update.
+- Repository metadata reports `main` as unprotected and the repository rulesets endpoint returns an empty list. The active GitHub integration cannot read the branch-protection detail endpoint, so required-check settings cannot be confirmed here.
+- The repository contains local/Termux installation instructions, but no production reverse-proxy/TLS configuration or automated database backup/restore workflow was found. No live production deployment, certificate, proxy, backup, restore drill, or real-browser login has been verified.
 
 ## 5. Remaining risks — not yet closed
 
 1. **Database privilege separation:** the application DB role should not be a PostgreSQL superuser. Audit triggers can be bypassed by a superuser.
 2. **Audit failure behavior:** ordinary telemetry through `logEvent` still reports and swallows insert failures; sensitive operations now use `logEventStrict` before the side effect and require the append-only DB guard to be active. This is a durable intent record, not an atomic transaction covering the side effect; a full transaction-level audit review remains.
-3. **Persistent rate limiting:** login and API limiters are in-memory and reset on process restart; serverless/multi-instance deployments need shared persistent limits.
+3. **Persistent rate limiting:** login and API limiters are in-memory and reset on process restart; multi-instance/serverless deployments still need shared persistent limits or enforced ingress limits.
 4. **File-operation races:** reads use descriptor-based access with `O_NOFOLLOW` for the final path component, and reads enforce size limits against the opened descriptor. PR #9 additionally rejects static symlinks in every existing path component. This does not eliminate a concurrent ancestor-directory replacement race; descriptor-relative `openat2`-style enforcement or equivalent OS isolation is still required for a strong race-free guarantee.
-5. **Branch protection:** `main` currently has no verified branch-protection/ruleset requirement. Configure required CI checks and prohibit direct pushes before production work.
+5. **Branch protection:** GitHub branch metadata reports `main` as `protected: false`, and the repository has no rulesets. The active integration lacks permission to read branch-protection details or change repository administration settings. Configure required CI checks, require PRs, block force-push/deletion, and prohibit direct pushes before production work.
 6. **Secret history scan:** searches of the current default-branch source for common GitHub token, AWS key, OpenAI-style key, and private-key-block signatures returned no matches. This is not a full Git-history scan; run a history-wide scanner against every reachable ref and rotate any credential ever committed.
-7. **Deployment hardening:** production requires HTTPS, a trusted reverse proxy configuration if used, strong environment secrets, database backups, and an explicit private network boundary.
+7. **Deployment hardening:** HTTPS, certificate validity, reverse-proxy header overwriting, private app/database network boundaries, production secrets, and backup/restore have not been verified against a live host. A deployment runbook has been added at `docs/PRODUCTION_SECURITY_RUNBOOK.md`; following it is an operator task, not proof that the host is configured.
 8. **Independent security review:** no external penetration test has been performed.
 9. **Development dependency advisory:** four npm audit entries map to the single moderate esbuild advisory in the `drizzle-kit` toolchain. It is not a production server dependency, but remains visible until a tested override or upstream fix is adopted.
 
@@ -91,4 +94,4 @@ For production, also set `COMMANDER_SESSION_SECRET` to at least 32 random bytes 
 
 ---
 
-**Conclusion:** PR #8 closed the confirmed open-authentication exposure and several related privacy/resource-control issues and is merged. PR #9 added static symlink-ancestor rejection and a regression test; both PRs are merged into `main`. This remains a staged hardening effort, not a security certification or permission for unrestricted public internet exposure.
+**Conclusion:** PRs #8–#11 are merged, and PR #11's PR CI passed. The project remains **not ready for unrestricted public internet exposure**. In particular, branch protection, production HTTPS/proxy, DB role verification, persistent rate limiting, race-free file access, full-history secret scanning, backup/restore drills, and independent penetration testing remain gates. A public GitHub repository is not the same as a deployed public application, but it does expose the source and all committed workspace fixtures.
