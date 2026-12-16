@@ -1,5 +1,5 @@
 import { AttemptLimiter, buildSessionCookie, checkStateChangingRequest, clearSessionCookie, clientKey, createSessionPayload, hashPassphrase, isSecureRequest, safeEqual, signSession, validatePassphrase, verifyPassphrase } from "@/lib/session";
-import { getOwnerCredential, getSessionSecret, saveOwnerCredential, verifyOwnerCookie } from "@/lib/auth";
+import { createOwnerCredentialOnce, getOwnerCredential, getSessionSecret, saveOwnerCredential, verifyOwnerCookie } from "@/lib/auth";
 import { logEvent } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +10,7 @@ function isLoopbackRequest(request: Request): boolean {
   const host = request.headers.get("host") ?? "";
   try {
     const hostname = new URL(`http://${host}`).hostname.toLowerCase();
-    return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1";
+    return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1" || hostname === "[::1]";
   } catch {
     return false;
   }
@@ -74,7 +74,9 @@ export async function POST(request: Request) {
       }
 
       const credential = await hashPassphrase(body.passphrase as string, 1);
-      await saveOwnerCredential(credential);
+      if (!(await createOwnerCredentialOnce(credential))) {
+        return Response.json({ ok: false, error: "تم إعداد حساب المالك بالتزامن. أعد تحميل الصفحة وسجّل الدخول." }, { status: 409 });
+      }
       const secret = await getSessionSecret();
       const token = signSession(secret, createSessionPayload(credential.version));
       limiter.reset(key);
@@ -99,6 +101,9 @@ export async function POST(request: Request) {
     }
 
     if (action === "logout") {
+      if (!(await verifyOwnerCookie(request.headers.get("cookie")))) {
+        return Response.json({ ok: false, error: "يلزم تسجيل الدخول أولاً." }, { status: 401 });
+      }
       const credential = await getOwnerCredential();
       if (credential) await saveOwnerCredential({ ...credential, version: credential.version + 1 });
       await logEvent("OWNER_LOGOUT_ALL_SESSIONS", { actor: "owner", severity: "notice" });
