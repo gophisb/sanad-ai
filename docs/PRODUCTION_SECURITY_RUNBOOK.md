@@ -113,7 +113,7 @@ Confirm a valid certificate chain, correct hostname, HTTPS-only redirect from po
 
 ## 6. Encrypted PostgreSQL backups
 
-Use a dedicated backup identity with the minimum required read privileges. Avoid putting a password-bearing database URL directly on the command line; use a protected `PGPASSFILE` (mode `0600`) or the host's secret manager.
+Use a dedicated backup identity with the minimum required read privileges. Avoid putting a password-bearing database URL directly on the command line. Create a protected PostgreSQL password file (mode `0600`) for the backup identity and set `export PGPASSFILE=/secure/path/commander-backup.pgpass` in the backup job environment; keep this file outside the repository and never print it.
 
 Example using `age` encryption and a recipient public key:
 
