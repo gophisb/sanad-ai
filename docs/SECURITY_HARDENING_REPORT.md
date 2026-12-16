@@ -60,6 +60,7 @@ The service worker caches only the offline shell and icon; it does not cache API
 
 - CI run `49908187602` (run #120) passed on commit `22564f614dd0bf287a0d6ede846e2c086db575af`: `npm ci`, dependency-audit summary, TypeScript, ESLint, Vitest, and Next.js build.
 - PR #8 was merged into `main` at merge commit `41b4119bcd7941850df0246c58b252ef799be0ac` on 2026-12-16. Post-merge CI run #124 (`49908604666`) completed successfully.
+- PR #9 added rejection of static symlinked ancestor paths and a regression test; its CI run #128 (`49913330533`) passed on commit `60723a44330273ebe1eafc3e9ce70d06f46e2c6d`. PR #9 merged into `main` at `051606c5db004ac6d99b44c0cf9aa1dcf7821ddb`.
 - The regression suite includes proxy-header trust and CSRF Origin checks; the prior failing proxy-origin test was corrected and the latest run passed.
 - The dependency audit still reports the moderate development-tool chain described above; no high or critical findings were reported.
 - No live production deployment or real-browser login test has been performed in this pass.
