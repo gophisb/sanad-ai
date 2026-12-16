@@ -74,7 +74,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
 
               <span className="hidden items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-3 py-1 text-[10px] font-bold text-emerald-200 sm:inline-flex">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                جلسة مالك محمية
+                مصادقة المالك مفعّلة
               </span>
             </div>
           </header>
