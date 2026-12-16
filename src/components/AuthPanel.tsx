@@ -76,7 +76,7 @@ export default function AuthPanel() {
         </div>
       </>}
       {error && <p role="alert" className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-xs text-rose-200">{error}</p>}
-      <button onClick={() => void submit(status.setupRequired ? "setup" : "login")} disabled={busy || !passphrase} className="w-full rounded-xl bg-emerald-400 px-5 py-3 text-sm font-black text-slate-950 disabled:opacity-50">
+      <button onClick={() => void submit(status.setupRequired ? "setup" : "login")} disabled={busy || !passphrase || (status.setupRequired && !setupToken)} className="w-full rounded-xl bg-emerald-400 px-5 py-3 text-sm font-black text-slate-950 disabled:opacity-50">
         {busy ? "جارٍ التحقق…" : status.setupRequired ? "إنشاء حساب المالك وتأمين التطبيق" : "تسجيل الدخول"}
       </button>
       <p className="text-[11px] leading-relaxed text-slate-500">لا تُرسل عبارة المرور إلى أي مزوّد ذكاء اصطناعي. تُخزَّن بصيغة مشتقة آمنة باستخدام scrypt، وتُحفظ جلسة الدخول في ملف ارتباط HttpOnly.</p>
