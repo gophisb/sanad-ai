@@ -334,6 +334,17 @@ export const mailRead: ToolSpec = {
     }
     let messages: MailMessage[] = [];
     try {
+      const stat = fs.statSync(scoped.abs);
+      if (!stat.isFile()) {
+        return { ok: false, summary: "مسار البريد المحلي ليس ملفاً.", error: "not a file" };
+      }
+      if (stat.size > ctx.policy.local_read.max_bytes) {
+        return {
+          ok: false,
+          summary: "ملف البريد المحلي يتجاوز حد القراءة المسموح في السياسة.",
+          error: "file exceeds local_read.max_bytes",
+        };
+      }
       const parsed: unknown = JSON.parse(fs.readFileSync(scoped.abs, "utf8"));
       if (Array.isArray(parsed)) {
         messages = parsed as MailMessage[];
