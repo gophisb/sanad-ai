@@ -75,25 +75,32 @@ export async function hashPassphrase(passphrase: string, version = 1): Promise<O
 }
 
 export function isCredential(value: unknown): value is OwnerCredential {
-  if (typeof value !== "object" || value === null) return false;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const v = value as Record<string, unknown>;
-  return (
-    v.algo === "scrypt" &&
-    typeof v.salt === "string" &&
-    typeof v.hash === "string" &&
-    typeof v.n === "number" &&
-    typeof v.r === "number" &&
-    typeof v.p === "number" &&
-    typeof v.keylen === "number" &&
-    typeof v.version === "number"
-  );
+  if (
+    v.algo !== "scrypt" ||
+    v.n !== SCRYPT_PARAMS.n ||
+    v.r !== SCRYPT_PARAMS.r ||
+    v.p !== SCRYPT_PARAMS.p ||
+    v.keylen !== SCRYPT_PARAMS.keylen ||
+    typeof v.version !== "number" ||
+    !Number.isSafeInteger(v.version) ||
+    v.version < 1 ||
+    typeof v.salt !== "string" ||
+    typeof v.hash !== "string"
+  ) return false;
+  try {
+    return Buffer.from(v.salt, "base64").length === 16 && Buffer.from(v.hash, "base64").length === SCRYPT_PARAMS.keylen;
+  } catch {
+    return false;
+  }
 }
 
 export async function verifyPassphrase(
   passphrase: unknown,
   credential: OwnerCredential,
 ): Promise<boolean> {
-  if (typeof passphrase !== "string" || passphrase.length === 0) return false;
+  if (!isCredential(credential) || typeof passphrase !== "string" || passphrase.length === 0) return false;
   if (passphrase.length > PASSPHRASE_MAX * 4) return false;
   const expected = Buffer.from(credential.hash, "base64");
   if (expected.length === 0) return false;
