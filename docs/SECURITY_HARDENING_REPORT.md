@@ -23,6 +23,11 @@
 ### Medium — local mail reader did not enforce the read-size policy
 - `mail.read` parsed the selected JSON file without checking its size against `local_read.max_bytes`.
 
+### Moderate — vulnerable development-tool transitive dependency
+- `npm audit` reports four moderate entries that collapse to one advisory chain: `drizzle-kit` → `@esbuild-kit/esm-loader` → `@esbuild-kit/core-utils` → `esbuild@0.18.20` (GHSA-67mh-4wv8-2f99).
+- The advisory affects esbuild versions through `0.24.2` and is fixed in `0.25.0` or later. Its impact concerns the esbuild development server's permissive CORS behavior; this is a development-tool dependency, not a production route in COMMANDER AI.
+- `npm audit fix --force` proposes downgrading `drizzle-kit` to `0.18.1`, a breaking change. No unsafe downgrade or unverified override was applied. This remains an explicit dependency-hygiene item pending a compatible upstream release or a tested lockfile override.
+
 ### CI reliability issue
 - GitHub Actions repeatedly failed before checkout because the runner could not pull `postgres:16` from Docker Hub (registry authentication error).
 - The workflow now uses the public ECR Docker-library mirror and pins its third-party actions to immutable commit SHAs.
@@ -53,8 +58,9 @@ The service worker caches only the offline shell and icon; it does not cache API
 
 ## 4. Verification
 
-- Earlier CI passed on commit `c75c907` (`npm ci`, TypeScript, lint, Vitest, and Next.js build).
-- Additional proxy/CSRF hardening and regression tests were added after that run; their final CI result must be checked against the latest branch head before merge.
+- CI run `49908187602` (run #120) passed on commit `22564f614dd0bf287a0d6ede846e2c086db575af`: `npm ci`, dependency-audit summary, TypeScript, ESLint, Vitest, and Next.js build.
+- The regression suite includes proxy-header trust and CSRF Origin checks; the prior failing proxy-origin test was corrected and the latest run passed.
+- The dependency audit still reports the moderate development-tool chain described above; no high or critical findings were reported.
 - No live production deployment or real-browser login test has been performed in this pass.
 
 ## 5. Remaining risks — not yet closed
@@ -67,6 +73,7 @@ The service worker caches only the offline shell and icon; it does not cache API
 6. **Secret history scan:** searches of the current default-branch source for common GitHub token, AWS key, OpenAI-style key, and private-key-block signatures returned no matches. This is not a full Git-history scan; run a history-wide scanner against every reachable ref and rotate any credential ever committed.
 7. **Deployment hardening:** production requires HTTPS, a trusted reverse proxy configuration if used, strong environment secrets, database backups, and an explicit private network boundary.
 8. **Independent security review:** no external penetration test has been performed.
+9. **Development dependency advisory:** four npm audit entries map to the single moderate esbuild advisory in the `drizzle-kit` toolchain. It is not a production server dependency, but remains visible until a tested override or upstream fix is adopted.
 
 ## 6. First-run configuration
 
