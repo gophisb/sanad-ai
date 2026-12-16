@@ -116,6 +116,7 @@ describe("policy — owner-controlled, coerced, versioned", () => {
     const policy = await getPolicy();
     expect(policy.internet.enabled).toBe(false);
     expect(policy.command_exec.enabled).toBe(false);
+    expect(policy.cloud_model.approval_required).toBe(true);
     expect(policy.background_exec.enabled).toBe(false);
     expect(policy.local_read.approval_required).toBe(true);
     expect(policy.project_inspect).toMatchObject({ enabled: true, approval_required: true });
