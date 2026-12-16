@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import { resolveScopedPath, formatBytes, readScopedFile } from "@/lib/paths";
 import { normalizeArabic, searchTokens } from "@/lib/arabic";
 import { asNumber, asString, type ToolSpec } from "@/lib/types";
