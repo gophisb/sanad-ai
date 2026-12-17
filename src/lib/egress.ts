@@ -146,10 +146,12 @@ export async function externalFetch(
   });
 
   try {
+    const timeoutSignal = AbortSignal.timeout(options.timeoutMs ?? 20_000);
+    const signal = init.signal ? AbortSignal.any([init.signal, timeoutSignal]) : timeoutSignal;
     const response = await fetch(url, {
       ...init,
       redirect: "error",
-      signal: init.signal ?? AbortSignal.timeout(options.timeoutMs ?? 20_000),
+      signal,
     });
     const bounded = await readBounded(response);
     await logEvent("EXTERNAL_CONNECTION_COMPLETED", {
