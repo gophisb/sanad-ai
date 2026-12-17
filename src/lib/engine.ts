@@ -328,11 +328,16 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
       }
       const destination = installedSearchConsentInfo();
       if (!destination) throw new Error("مزوّد البحث غير مهيأ.");
+      const requestDigest = searchRequestDigest(
+        asString(input.query).trim(),
+        Math.min(Math.max(asNumber(input.limit, 5), 1), 10),
+      );
+      if (!requestDigest) throw new Error("تعذّر حساب بصمة طلب البحث.");
       externalConsentToken = await issueExternalConsent({
         purpose: "web_search",
         provider: destination.name,
         host: destination.host,
-        requestDigest: searchRequestDigest(asString(input.query).trim(), Math.min(Math.max(asNumber(input.limit, 5), 1), 10)) ?? (() => { throw new Error("تعذّر حساب بصمة طلب البحث."); })(),
+        requestDigest,
         metadata: { taskId, stepId: step.id, approvedAt: step.approvedAt.toISOString() },
       });
     }
