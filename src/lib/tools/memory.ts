@@ -9,7 +9,7 @@ export const memorySave: ToolSpec = {
   name: "memory.save",
   title: "حفظ في الذاكرة",
   description: "يحفظ معلومة يوافق عليها المالك في الذاكرة طويلة الأمد مع تصنيف ووسوم.",
-  risk: "safe",
+  risk: "sensitive",
   section: "memory_write",
   inputs: ["content", "kind", "tags"],
   async run(input, ctx) {
