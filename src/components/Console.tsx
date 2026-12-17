@@ -8,7 +8,7 @@ import type { SecurityPolicy } from "@/lib/types";
 import type { AuditJson, TaskDetailJson } from "@/lib/view";
 
 type Props = {
-  provider: { label: string; model: string; configured: boolean; destinationHost?: string | null };
+  provider: { name?: string; label: string; model: string; configured: boolean; destinationHost?: string | null };
   policy: SecurityPolicy;
   initialTask: TaskDetailJson | null;
   initialEvents: AuditJson[];
@@ -59,7 +59,7 @@ export default function Console({
       const response = await fetch("/api/command", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ command, useLlm: approveCloudModelForThisTask }),
+        body: JSON.stringify({ command, useLlm: approveCloudModelForThisTask, approvedProvider: provider.name, approvedModel: provider.model, approvedHost: provider.destinationHost }),
       });
       const data = (await response.json()) as {
         ok: boolean;
