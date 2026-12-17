@@ -37,7 +37,7 @@ const SECTIONS: { key: SectionKey; label: string; hint: string; dirsLabel?: stri
   },
   { key: "data_analysis", label: "تحليل البيانات", hint: "تحليل CSV/JSON — يتطلب أيضاً تصريح القراءة المحلية" },
   { key: "report_write", label: "إنشاء التقارير", hint: "بناء تقارير Markdown وحفظها في قاعدة البيانات" },
-  { key: "memory_write", label: "الكتابة في الذاكرة", hint: "حفظ معلومات يوافق عليها المالك" },
+  { key: "memory_write", label: "الكتابة في الذاكرة", hint: "حفظ المعلومات؛ موافقة المالك مطلوبة دائماً ولا يمكن تعطيلها" },
   { key: "internet", label: "الإنترنت", hint: "أي اتصال خارجي — معطّل افتراضياً" },
   { key: "command_exec", label: "تنفيذ أوامر النظام", hint: "غير مُنفَّذ في هذه النسخة؛ يبقى معطّلاً" },
   { key: "cloud_model", label: "النموذج اللغوي الخارجي", hint: "يتطلب تفعيل الإنترنت أيضاً، وموافقة مستقلة لكل مهمة مع عرض وجهة الإرسال." },
@@ -173,7 +173,8 @@ export default function PolicyEditor({
                   <label className="flex items-center gap-2 text-slate-300">
                     <input
                       type="checkbox"
-                      checked={value.approval_required}
+                      checked={section.key === "memory_write" ? true : value.approval_required}
+                      disabled={section.key === "memory_write"}
                       onChange={() => toggle(section.key, "approval_required")}
                       className="h-4 w-4 accent-amber-500"
                     />
