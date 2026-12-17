@@ -458,9 +458,9 @@ export async function planTask(
       });
       return { plan: buildLocalPlan(command), note };
     }
-    if (!policy.cloud_model.enabled) {
+    if (!policy.internet.enabled || !policy.cloud_model.enabled) {
       const note =
-        "استخدام النموذج الخارجي معطّل في السياسة الأمنية. تم استخدام المخطط المحلي.";
+        "الاتصال الخارجي محظور: يجب تفعيل الإنترنت والنموذج الخارجي معاً. تم استخدام المخطط المحلي.";
       await logEvent("CLOUD_MODEL_BLOCKED_BY_POLICY", {
         actor: "security_gate",
         severity: "warning",
@@ -476,13 +476,14 @@ export async function planTask(
         detail: {
           provider: provider.name,
           model: provider.model,
+          destinationHost: new URL(provider.baseUrl).host,
           commandLength: command.length,
           includesToolCatalog: true,
           includesWorkspaceFileNames: true,
           includesFileContents: false,
         },
       });
-      const plan = await planWithProvider(provider, command);
+      const plan = await planWithProvider(provider, command, policy);
       if (!plan) throw new Error("plan rejected by validator");
       await logEvent("CLOUD_MODEL_PLAN_ACCEPTED", {
         severity: "notice",
