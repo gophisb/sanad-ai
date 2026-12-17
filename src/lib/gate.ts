@@ -33,6 +33,7 @@ const SECTION_LABELS: Record<PolicySectionName, string> = {
   data_analysis: "تحليل بيانات",
   report_write: "إنشاء تقارير",
   memory_write: "كتابة الذاكرة",
+  memory_read: "استرجاع الذاكرة",
   internet: "الإنترنت",
   command_exec: "تنفيذ أوامر",
 };
