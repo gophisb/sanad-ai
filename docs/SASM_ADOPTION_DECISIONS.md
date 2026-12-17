@@ -109,6 +109,6 @@ Deferred as control logic. Thresholds such as 0.3, 0.4 or 0.7 in the proposal ar
 
 ## 7. Acceptance status
 
-The task state machine and the first three post-action read-back verifiers have passed the GitHub Actions test/build workflow on intermediate commits of the feature branch. The latest memory-read UI and policy hardening changes still require their own final CI confirmation.
+The task state machine and the first three post-action read-back verifiers passed the complete GitHub Actions workflow (TypeScript, ESLint, Vitest and production build) on the feature branch. The separate `memory_read` policy, recall-tool defense-in-depth check, owner policy editor and gate tests also passed their complete workflow.
 
-No production deployment, main-branch merge, or pull request is implied by this document.
+The GEA cross-reference and this decision record were committed after those code checks; their documentation-triggered workflows are tracked separately. No production deployment, main-branch merge, or pull request is implied by this document.
