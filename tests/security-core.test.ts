@@ -251,6 +251,7 @@ describe("policy — owner-controlled, coerced, versioned", () => {
   it("defaults deny external and execution capabilities", async () => {
     const policy = await getPolicy();
     expect(policy.internet.enabled).toBe(false);
+    expect(policy.memory_write.approval_required).toBe(true);
     expect(policy.cloud_model.enabled).toBe(false);
     expect(policy.command_exec.enabled).toBe(false);
     expect(policy.cloud_model.approval_required).toBe(true);
@@ -271,6 +272,7 @@ describe("policy — owner-controlled, coerced, versioned", () => {
     const policy = coercePolicy({
       owner_authority: "model",
       internet: { enabled: "yes" },
+      memory_write: { enabled: true, approval_required: false },
       local_read: { max_bytes: -5 },
     });
     expect(policy.owner_authority).toBe("exclusive");
