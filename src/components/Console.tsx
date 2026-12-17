@@ -32,6 +32,7 @@ export default function Console({
   const [command, setCommand] = useState("");
   const [useLlm, setUseLlm] = useState(false);
   const [pendingExternalApproval, setPendingExternalApproval] = useState(false);
+  const [pendingExternalCommand, setPendingExternalCommand] = useState<string | null>(null);
   const [task, setTask] = useState<TaskDetailJson | null>(initialTask);
   const [events, setEvents] = useState<AuditJson[]>(initialEvents);
   const [busy, setBusy] = useState(false);
@@ -53,11 +54,19 @@ export default function Console({
       return;
     }
     if (useLlm && !confirmedExternal) {
+      setPendingExternalCommand(command.trim());
       setPendingExternalApproval(true);
+      return;
+    }
+    if (useLlm && confirmedExternal && pendingExternalCommand !== command.trim()) {
+      setPendingExternalApproval(false);
+      setPendingExternalCommand(null);
+      setError("تغيّر نص الطلب بعد عرض الموافقة. راجع تفاصيل الإرسال من جديد.");
       return;
     }
     const approveCloudModelForThisTask = useLlm && confirmedExternal;
     setPendingExternalApproval(false);
+    setPendingExternalCommand(null);
     setUseLlm(false); // consent is one-shot; never carry it into the next task
     setBusy(true);
     setError(null);
@@ -140,7 +149,7 @@ export default function Console({
               <input
                 type="checkbox"
                 checked={useLlm}
-                onChange={(event) => { setUseLlm(event.target.checked); setPendingExternalApproval(false); }}
+                onChange={(event) => { setUseLlm(event.target.checked); setPendingExternalApproval(false); setPendingExternalCommand(null); }}
                 disabled={!provider.configured || !policy.internet.enabled || !policy.cloud_model.enabled}
                 className="mt-0.5 h-4 w-4 accent-emerald-500"
               />
@@ -170,6 +179,7 @@ export default function Console({
           {pendingExternalApproval && (
             <div className="mt-4 rounded-2xl border border-amber-300/30 bg-amber-400/5 p-4">
               <h3 className="text-sm font-bold text-amber-100">تأكيد اتصال خارجي لمرة واحدة</h3>
+              <p className="mt-2 rounded-lg bg-black/30 p-2 text-xs text-slate-200">{pendingExternalCommand}</p>
               <dl className="mt-2 space-y-1 text-xs text-slate-200">
                 <div><dt className="inline text-slate-400">المزوّد: </dt><dd className="inline">{provider.label}</dd></div>
                 <div><dt className="inline text-slate-400">النموذج: </dt><dd className="inline">{provider.model}</dd></div>
@@ -179,7 +189,7 @@ export default function Console({
               <p className="mt-2 text-[11px] text-amber-100/80">ستُستخدم الموافقة لهذه المهمة والوجهة المحددتين فقط، وستنتهي صلاحيتها سريعاً ولا يمكن إعادة استخدامها.</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" onClick={() => submit(true)} disabled={busy} className="rounded-xl bg-amber-300 px-4 py-2 text-xs font-bold text-slate-950 disabled:opacity-60">أوافق على الإرسال لهذه المهمة</button>
-                <button type="button" onClick={() => setPendingExternalApproval(false)} disabled={busy} className="rounded-xl border border-white/15 px-4 py-2 text-xs text-slate-200">إلغاء</button>
+                <button type="button" onClick={() => { setPendingExternalApproval(false); setPendingExternalCommand(null); }} disabled={busy} className="rounded-xl border border-white/15 px-4 py-2 text-xs text-slate-200">إلغاء</button>
               </div>
             </div>
           )}
