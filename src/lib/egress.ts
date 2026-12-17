@@ -1,5 +1,5 @@
 import { logEvent, logEventStrict } from "@/lib/audit";
-import type { SecurityPolicy } from "@/lib/types";
+import { getPolicy } from "@/lib/policy";
 
 export type ExternalPurpose = "cloud_model" | "web_search";
 
@@ -67,14 +67,14 @@ export async function externalFetch(
     purpose: ExternalPurpose;
     provider: string;
     model?: string;
-    policy: SecurityPolicy;
     ownerApproved: boolean;
     timeoutMs?: number;
   },
 ): Promise<Response> {
   if (options.ownerApproved !== true) throw new Error("موافقة المالك الصريحة مطلوبة قبل الاتصال الخارجي.");
-  if (options.policy.internet.enabled !== true) throw new Error("الاتصال الخارجي محظور: الإنترنت معطّل في السياسة.");
-  const section = options.purpose === "cloud_model" ? options.policy.cloud_model : options.policy.internet;
+  const policy = await getPolicy();
+  if (policy.internet.enabled !== true) throw new Error("الاتصال الخارجي محظور: الإنترنت معطّل في السياسة.");
+  const section = options.purpose === "cloud_model" ? policy.cloud_model : policy.internet;
   if (section.enabled !== true) throw new Error("الاتصال الخارجي محظور في السياسة الأمنية.");
 
   const url = input instanceof URL ? input : new URL(input);
