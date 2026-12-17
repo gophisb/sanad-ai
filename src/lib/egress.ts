@@ -29,7 +29,7 @@ function assertDestination(url: URL, purpose: ExternalPurpose): void {
 async function readBounded(response: Response): Promise<Response> {
   const declared = Number(response.headers.get("content-length") ?? 0);
   if (declared > MAX_RESPONSE_BYTES) throw new Error("استجابة المزود تتجاوز الحد المسموح.");
-  if (!response.body) return response;
+  if (!response.body || [204, 205, 304].includes(response.status)) return response;
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -58,7 +58,7 @@ async function readBounded(response: Response): Promise<Response> {
 
 /**
  * The only application-level outbound HTTP gateway.
- * Callers must pass the current policy and an explicit one-shot owner approval.
+ * The gateway reloads policy at request time and requires explicit one-shot owner approval.
  */
 export async function externalFetch(
   input: string | URL,
@@ -80,7 +80,7 @@ export async function externalFetch(
   const url = input instanceof URL ? input : new URL(input);
   assertDestination(url, options.purpose);
 
-  const body = typeof init.body === "string" ? init.body : "";
+  if (init.body !== undefined && init.body !== null && typeof init.body !== "string") {\n    throw new Error("نوع جسم الطلب غير مدعوم في بوابة الاتصال الخارجي.");\n  }\n  const body = typeof init.body === "string" ? init.body : "";
   if (new TextEncoder().encode(body).byteLength > MAX_REQUEST_BYTES) {
     throw new Error("الطلب المرسل إلى المزود يتجاوز الحد المسموح.");
   }
