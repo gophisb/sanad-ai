@@ -1,7 +1,6 @@
 import { firstLine, mentions, normalizeArabic, slugify } from "@/lib/arabic";
 import { logEvent, logEventStrict } from "@/lib/audit";
-import { digestConsentContext } from "@/lib/external-consent";
-import { providerInfo, planWithProvider, resolveProvider } from "@/lib/llm";
+import { cloudModelRequestInfo, providerInfo, planWithProvider, resolveProvider } from "@/lib/llm";
 import { listWorkspaceFiles, type FileEntry } from "@/lib/paths";
 import { installedSearchDestination } from "@/lib/tools/web";
 import { getPolicy } from "@/lib/policy";
@@ -489,7 +488,8 @@ export async function planTask(
         },
       });
       if (!options.externalConsentToken) throw new Error("موافقة النموذج الخارجي غير موجودة.");
-      const plan = await planWithProvider(provider, command, options.externalConsentToken, digestConsentContext(command.trim()));
+      const requestInfo = cloudModelRequestInfo(command.trim(), provider);
+      const plan = await planWithProvider(provider, command, options.externalConsentToken, requestInfo.requestDigest);
       if (!plan) throw new Error("plan rejected by validator");
       await logEvent("CLOUD_MODEL_PLAN_ACCEPTED", {
         severity: "notice",
