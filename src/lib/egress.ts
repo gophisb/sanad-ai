@@ -1,0 +1,130 @@
+import { logEvent, logEventStrict } from "@/lib/audit";
+import type { SecurityPolicy } from "@/lib/types";
+
+export type ExternalPurpose = "cloud_model" | "web_search";
+
+const ALLOWED_HOSTS: Record<ExternalPurpose, string[]> = {
+  cloud_model: [
+    "api.openai.com",
+    "openrouter.ai",
+    "api.groq.com",
+    "api.anthropic.com",
+    "generativelanguage.googleapis.com",
+  ],
+  web_search: ["api.tavily.com", "api.search.brave.com", "google.serper.dev"],
+};
+
+const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+const MAX_REQUEST_BYTES = 256 * 1024;
+
+function assertDestination(url: URL, purpose: ExternalPurpose): void {
+  if (url.protocol !== "https:") throw new Error("الاتصال الخارجي يتطلب HTTPS.");
+  if (url.username || url.password) throw new Error("بيانات اعتماد داخل عنوان الوجهة مرفوضة.");
+  if (url.port && url.port !== "443") throw new Error("منافذ الاتصال المخصصة غير مسموحة.");
+  if (!ALLOWED_HOSTS[purpose].includes(url.hostname.toLowerCase())) {
+    throw new Error(`وجهة خارجية غير معتمدة لهذا المسار: ${url.hostname}`);
+  }
+}
+
+async function readBounded(response: Response): Promise<Response> {
+  const declared = Number(response.headers.get("content-length") ?? 0);
+  if (declared > MAX_RESPONSE_BYTES) throw new Error("استجابة المزود تتجاوز الحد المسموح.");
+  if (!response.body) return response;
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_RESPONSE_BYTES) {
+      await reader.cancel();
+      throw new Error("استجابة المزود تتجاوز الحد المسموح.");
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new Response(bytes, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+}
+
+/**
+ * The only application-level outbound HTTP gateway.
+ * Callers must pass the current policy and an explicit one-shot owner approval.
+ */
+export async function externalFetch(
+  input: string | URL,
+  init: RequestInit,
+  options: {
+    purpose: ExternalPurpose;
+    provider: string;
+    model?: string;
+    policy: SecurityPolicy;
+    ownerApproved: boolean;
+    timeoutMs?: number;
+  },
+): Promise<Response> {
+  if (options.ownerApproved !== true) throw new Error("موافقة المالك الصريحة مطلوبة قبل الاتصال الخارجي.");
+  if (options.policy.internet.enabled !== true) throw new Error("الاتصال الخارجي محظور: الإنترنت معطّل في السياسة.");
+  const section = options.purpose === "cloud_model" ? options.policy.cloud_model : options.policy.internet;
+  if (section.enabled !== true) throw new Error("الاتصال الخارجي محظور في السياسة الأمنية.");
+
+  const url = input instanceof URL ? input : new URL(input);
+  assertDestination(url, options.purpose);
+
+  const body = typeof init.body === "string" ? init.body : "";
+  if (new TextEncoder().encode(body).byteLength > MAX_REQUEST_BYTES) {
+    throw new Error("الطلب المرسل إلى المزود يتجاوز الحد المسموح.");
+  }
+
+  const detail = {
+    purpose: options.purpose,
+    provider: options.provider,
+    model: options.model ?? null,
+    destination: url.origin,
+    method: init.method ?? "GET",
+    requestBytes: new TextEncoder().encode(body).byteLength,
+    includesApiKeyInHeader: true,
+    apiKeyLogged: false,
+  };
+  await logEventStrict("EXTERNAL_CONNECTION_APPROVED", {
+    actor: "owner",
+    severity: "notice",
+    detail,
+  });
+
+  try {
+    const response = await fetch(url, {
+      ...init,
+      redirect: "error",
+      signal: init.signal ?? AbortSignal.timeout(options.timeoutMs ?? 20_000),
+    });
+    const bounded = await readBounded(response);
+    await logEvent("EXTERNAL_CONNECTION_COMPLETED", {
+      actor: "egress_gateway",
+      severity: response.ok ? "info" : "warning",
+      detail: { ...detail, status: response.status, ok: response.ok },
+    });
+    return bounded;
+  } catch (error) {
+    await logEvent("EXTERNAL_CONNECTION_FAILED", {
+      actor: "egress_gateway",
+      severity: "warning",
+      detail: {
+        purpose: options.purpose,
+        provider: options.provider,
+        destination: url.origin,
+        error: error instanceof Error ? error.message.slice(0, 160) : "network error",
+      },
+    });
+    throw error;
+  }
+}
