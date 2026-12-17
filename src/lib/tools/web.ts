@@ -1,10 +1,24 @@
 import { asNumber, asString, type ToolSpec } from "@/lib/types";
-import { externalFetch } from "@/lib/egress";
-import { digestConsentContext } from "@/lib/external-consent";
+import { externalFetch, externalRequestDigest } from "@/lib/egress";
 
 type SearchHit = { title: string; url: string; snippet: string };
 
 type ProviderConfig = { name: string; label: string; key: string };
+
+async function searchFetch(
+  input: string | URL,
+  init: RequestInit,
+  provider: string,
+  consentToken: string,
+): Promise<Response> {
+  const scope = { purpose: "web_search" as const, provider };
+  return externalFetch(input, init, {
+    ...scope,
+    consentToken,
+    requestDigest: externalRequestDigest(input, init, scope),
+    timeoutMs: 20_000,
+  });
+}
 
 /** Optional search providers. The tool never runs without an owner approval. */
 function configuredProvider(): ProviderConfig | null {
@@ -43,7 +57,7 @@ async function runSearch(provider: ProviderConfig, query: string, limit: number,
   const signal = AbortSignal.timeout(20_000);
 
   if (provider.name === "tavily") {
-    const response = await externalFetch("https://api.tavily.com/search", {
+    const response = await searchFetch("https://api.tavily.com/search", {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -51,7 +65,7 @@ async function runSearch(provider: ProviderConfig, query: string, limit: number,
       },
       body: JSON.stringify({ query, max_results: limit, search_depth: "basic" }),
       signal,
-    }, { purpose: "web_search", provider: provider.name, consentToken, requestDigest: digestConsentContext(query), timeoutMs: 20_000 });
+    }, provider.name, consentToken);
     if (!response.ok) throw new Error(`Tavily HTTP ${response.status}`);
     const data = (await response.json()) as { results?: { title?: string; url?: string; content?: string }[] };
     return (data.results ?? []).map((item) => ({
@@ -65,10 +79,10 @@ async function runSearch(provider: ProviderConfig, query: string, limit: number,
     const url = new URL("https://api.search.brave.com/res/v1/web/search");
     url.searchParams.set("q", query);
     url.searchParams.set("count", String(limit));
-    const response = await externalFetch(url, {
+    const response = await searchFetch(url, {
       headers: { accept: "application/json", "x-subscription-token": provider.key },
       signal,
-    }, { purpose: "web_search", provider: provider.name, consentToken, requestDigest: digestConsentContext(query), timeoutMs: 20_000 });
+    }, provider.name, consentToken);
     if (!response.ok) throw new Error(`Brave HTTP ${response.status}`);
     const data = (await response.json()) as {
       web?: { results?: { title?: string; url?: string; description?: string }[] };
@@ -80,7 +94,7 @@ async function runSearch(provider: ProviderConfig, query: string, limit: number,
     }));
   }
 
-  const response = await externalFetch("https://google.serper.dev/search", {
+  const response = await searchFetch("https://google.serper.dev/search", {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -88,7 +102,7 @@ async function runSearch(provider: ProviderConfig, query: string, limit: number,
     },
     body: JSON.stringify({ q: query, num: limit }),
     signal,
-  }, { purpose: "web_search", provider: provider.name, consentToken, requestDigest: digestConsentContext(query), timeoutMs: 20_000 });
+  }, provider.name, consentToken);
   if (!response.ok) throw new Error(`Serper HTTP ${response.status}`);
   const data = (await response.json()) as {
     organic?: { title?: string; link?: string; snippet?: string }[];
