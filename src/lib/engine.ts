@@ -1,5 +1,6 @@
 import { db, taskLockPool } from "@/db";
 import {
+  auditEvents,
   documents,
   taskSteps,
   tasks,
