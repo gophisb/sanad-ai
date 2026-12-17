@@ -106,8 +106,10 @@ export function evaluateGate(
     };
   }
 
-  // External operations always require a one-use owner approval, even if a policy toggle is misconfigured.
-  const needApproval = subject.risk === "external"
+  // External operations and persistent-memory writes always require owner approval.
+  // These invariants cannot be weakened by a false/misconfigured policy toggle.
+  const mandatoryApproval = subject.risk === "external" || full.includes("memory_write");
+  const needApproval = mandatoryApproval
     ? full
     : full.filter((name) => readSection(policy, name)?.approval_required !== false);
   if (needApproval.length > 0) {
