@@ -35,7 +35,7 @@ export function defaultPolicy(): SecurityPolicy {
     },
     data_analysis: { enabled: true, approval_required: false },
     report_write: { enabled: true, approval_required: false },
-    memory_write: { enabled: true, approval_required: false },
+    memory_write: { enabled: true, approval_required: true },
     internet: { enabled: false, approval_required: true },
     command_exec: { enabled: false, approval_required: true },
     background_exec: { enabled: false },
