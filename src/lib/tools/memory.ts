@@ -1,6 +1,7 @@
+import crypto from "node:crypto";
 import { db } from "@/db";
 import { memories } from "@/db/schema";
-import { desc, ilike, or } from "drizzle-orm";
+import { desc, eq, ilike, or } from "drizzle-orm";
 import { logEvent, logEventStrict } from "@/lib/audit";
 import { asNumber, asString, asStringArray, type ToolSpec } from "@/lib/types";
 
@@ -43,7 +44,12 @@ export const memorySave: ToolSpec = {
       return {
         ok: true,
         summary: `تم حفظ المعلومة في الذاكرة (#${row?.id ?? "?"}).`,
-        data: { memoryId: row?.id ?? null, kind, tags },
+        data: {
+          memoryId: row?.id ?? null,
+          kind,
+          tags,
+          contentHash: crypto.createHash("sha256").update(content.slice(0, 4000), "utf8").digest("hex"),
+        },
       };
     } catch (error) {
       return {
@@ -52,6 +58,24 @@ export const memorySave: ToolSpec = {
         error: error instanceof Error ? error.message : "insert failed",
       };
     }
+  },
+  requiresVerification: true,
+  async verify(_input, ctx, result) {
+    const data = result.data ?? {};
+    const memoryId = asNumber(data.memoryId, 0);
+    const expectedHash = asString(data.contentHash);
+    if (memoryId <= 0 || !expectedHash) {
+      return { ok: false, summary: "نتيجة الحفظ لا تحتوي معرف الذاكرة وبصمة المحتوى." };
+    }
+    const [row] = await db.select().from(memories).where(eq(memories.id, memoryId)).limit(1);
+    if (!row) return { ok: false, summary: "عنصر الذاكرة غير موجود بعد عملية الحفظ." };
+    const actualHash = crypto.createHash("sha256").update(row.content, "utf8").digest("hex");
+    const valid = row.sourceTaskId === ctx.taskId && actualHash === expectedHash;
+    return {
+      ok: valid,
+      summary: valid ? "تم التحقق من وجود عنصر الذاكرة ومصدره وبصمة محتواه." : "عنصر الذاكرة أو مصدره لا يطابق نتيجة الحفظ.",
+      evidence: { memoryId, sourceTaskId: row.sourceTaskId, expectedHash, actualHash },
+    };
   },
 };
 
