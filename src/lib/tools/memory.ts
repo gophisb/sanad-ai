@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { memories } from "@/db/schema";
 import { desc, ilike, or } from "drizzle-orm";
+import { logEvent, logEventStrict } from "@/lib/audit";
 import { asNumber, asString, asStringArray, type ToolSpec } from "@/lib/types";
 
 const KINDS = new Set(["fact", "preference", "project", "note"]);
@@ -25,10 +26,20 @@ export const memorySave: ToolSpec = {
     const tags = asStringArray(input.tags).slice(0, 8);
 
     try {
+      await logEventStrict("MEMORY_SAVE_REQUESTED", {
+        actor: "owner",
+        severity: "notice",
+        detail: { source: "agent_tool", taskId: ctx.taskId, kind, tags, contentLength: Math.min(content.length, 4000) },
+      });
       const [row] = await db
         .insert(memories)
         .values({ kind, content: content.slice(0, 4000), tags, sourceTaskId: ctx.taskId })
         .returning({ id: memories.id });
+      await logEvent("MEMORY_SAVED_BY_AGENT", {
+        actor: "owner",
+        severity: "notice",
+        detail: { id: row?.id ?? null, sourceTaskId: ctx.taskId, kind, tags },
+      });
       return {
         ok: true,
         summary: `تم حفظ المعلومة في الذاكرة (#${row?.id ?? "?"}).`,
