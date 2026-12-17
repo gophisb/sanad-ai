@@ -55,6 +55,7 @@ export type ToolContext = {
   command: string;
   previous: StepSummary[];
   policy: SecurityPolicy;
+  externalConsentToken?: string;
 };
 
 export type ToolResult = {
