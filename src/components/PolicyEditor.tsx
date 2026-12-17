@@ -109,7 +109,7 @@ export default function PolicyEditor({
       project_inspect: { ...draft.project_inspect, allowed_dirs: splitDirs(dirs.project_inspect) },
       data_analysis: draft.data_analysis,
       report_write: draft.report_write,
-      memory_write: draft.memory_write,
+      memory_write: { ...draft.memory_write, approval_required: true },
       internet: draft.internet,
       command_exec: draft.command_exec,
       cloud_model: { ...draft.cloud_model, provider: policy.cloud_model.provider },
