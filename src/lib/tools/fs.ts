@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import crypto from "node:crypto";
 import path from "node:path";
 import {
   PROJECT_ROOT,
@@ -7,7 +8,7 @@ import {
   resolveScopedPath,
   readScopedFile,
 } from "@/lib/paths";
-import { asString, type ToolSpec } from "@/lib/types";
+import { asRecord, asString, type ToolSpec } from "@/lib/types";
 
 const MAX_EXCERPT = 6000;
 
@@ -139,11 +140,35 @@ export const fileWrite: ToolSpec = {
       };
     }
     const bytes = Buffer.byteLength(content, "utf8");
+    const sha256 = crypto.createHash("sha256").update(content, "utf8").digest("hex");
     return {
       ok: true,
       summary: `تم حفظ الملف \`${scoped.rel}\` (${formatBytes(bytes)}).`,
-      data: { path: scoped.rel, bytes, lines: content.split("\n").length },
+      data: { path: scoped.rel, bytes, lines: content.split("\n").length, sha256 },
     };
+  },
+  requiresVerification: true,
+  async verify(_input, ctx, result) {
+    const data = asRecord(result.data);
+    const rel = asString(data.path);
+    const expectedHash = asString(data.sha256);
+    if (!rel || !expectedHash) {
+      return { ok: false, summary: "مخرجات الكتابة لا تتضمن مساراً وبصمة تحقق." };
+    }
+    const scoped = resolveScopedPath(rel, ctx.policy.file_write.allowed_dirs);
+    if (!scoped.ok) {
+      return { ok: false, summary: "تعذّر إعادة حل مسار الملف ضمن نطاق الكتابة." };
+    }
+    try {
+      const actualHash = crypto.createHash("sha256").update(fs.readFileSync(scoped.abs)).digest("hex");
+      return {
+        ok: actualHash === expectedHash,
+        summary: actualHash === expectedHash ? "تمت مطابقة الملف المحفوظ مع بصمة المحتوى." : "محتوى الملف لا يطابق البصمة المسجلة.",
+        evidence: { path: scoped.rel, expectedHash, actualHash },
+      };
+    } catch {
+      return { ok: false, summary: "تعذّرت قراءة الملف بعد الكتابة للتحقق من حفظه." };
+    }
   },
 };
 
