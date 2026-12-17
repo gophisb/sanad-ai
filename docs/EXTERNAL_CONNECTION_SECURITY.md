@@ -11,7 +11,8 @@ Browser requests to same-origin `/api/*` routes are application traffic, not thi
 - `cloud_model.enabled` must also be true for hosted-model planning.
 - Both internet and hosted-model capabilities default to disabled on a fresh installation.
 - Every external-risk task step requires an owner approval, regardless of the configurable approval toggle.
-- Hosted-model planning requires a one-shot owner action in the console. The server checks that the approved provider, model and host still match the live configuration before sending data.
+- Hosted-model planning requires a separate confirmation action in the console. The authenticated route checks that the provider, model and host still match live configuration, then issues a short-lived server-side token.
+- Search consent is issued only by the task engine after it verifies the step has a persisted owner approval (`approvalStatus=granted` and `approvedAt`).
 
 ## Destination and transport controls
 
@@ -30,7 +31,7 @@ Custom endpoints, non-default ports, URL-embedded credentials and unlisted hosts
 
 ## Audit
 
-A strict audit intent record is written before the outbound request. Completion or failure is recorded afterward. If the strict audit write fails, the gateway does not send the request.
+A random 256-bit consent token is issued for 60 seconds and stored by its SHA-256 digest in the existing settings table; the raw token is never persisted. Its scope binds purpose, provider, model (when applicable), exact destination host and a SHA-256 digest of the approved command or search query. The gateway atomically deletes the stored token before network I/O, so replay and concurrent reuse fail. A mismatch also consumes the token and is denied. No new table or dependency is introduced.\n\nStrict audit records cover consent issuance, consumption/rejection, connection start, completion and failure. They contain provider/host and safe metadata, never the token, API keys or raw request content. If a strict audit write fails, the gateway does not send the request.
 
 ## Operational verification still required
 
