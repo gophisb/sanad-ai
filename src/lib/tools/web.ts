@@ -1,4 +1,5 @@
 import { asNumber, asString, type ToolSpec } from "@/lib/types";
+import { externalFetch } from "@/lib/egress";
 
 type SearchHit = { title: string; url: string; snippet: string };
 
@@ -22,7 +23,7 @@ async function runSearch(provider: ProviderConfig, query: string, limit: number)
   const signal = AbortSignal.timeout(20_000);
 
   if (provider.name === "tavily") {
-    const response = await fetch("https://api.tavily.com/search", {
+    const response = await externalFetch("https://api.tavily.com/search", {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -30,7 +31,7 @@ async function runSearch(provider: ProviderConfig, query: string, limit: number)
       },
       body: JSON.stringify({ query, max_results: limit, search_depth: "basic" }),
       signal,
-    });
+    }, { purpose: "web_search", provider: provider.name, policy: ctx.policy, ownerApproved: true, timeoutMs: 20_000 });
     if (!response.ok) throw new Error(`Tavily HTTP ${response.status}`);
     const data = (await response.json()) as { results?: { title?: string; url?: string; content?: string }[] };
     return (data.results ?? []).map((item) => ({
@@ -44,7 +45,7 @@ async function runSearch(provider: ProviderConfig, query: string, limit: number)
     const url = new URL("https://api.search.brave.com/res/v1/web/search");
     url.searchParams.set("q", query);
     url.searchParams.set("count", String(limit));
-    const response = await fetch(url, {
+    const response = await externalFetch(url, {
       headers: { accept: "application/json", "x-subscription-token": provider.key },
       signal,
     });
@@ -59,7 +60,7 @@ async function runSearch(provider: ProviderConfig, query: string, limit: number)
     }));
   }
 
-  const response = await fetch("https://google.serper.dev/search", {
+  const response = await externalFetch("https://google.serper.dev/search", {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -67,7 +68,7 @@ async function runSearch(provider: ProviderConfig, query: string, limit: number)
     },
     body: JSON.stringify({ q: query, num: limit }),
     signal,
-  });
+  }, { purpose: "web_search", provider: provider.name, policy: ctx.policy, ownerApproved: true, timeoutMs: 20_000 });
   if (!response.ok) throw new Error(`Serper HTTP ${response.status}`);
   const data = (await response.json()) as {
     organic?: { title?: string; link?: string; snippet?: string }[];
