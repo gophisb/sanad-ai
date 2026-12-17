@@ -116,6 +116,25 @@ describe("gate — single decision point (G1)", () => {
   });
 });
 
+describe("outbound request fingerprint", () => {
+  it("changes when URL, method, header names, or body changes", () => {
+    const scope = { purpose: "cloud_model" as const, provider: "openai", model: "gpt-4o-mini" };
+    const url = "https://api.openai.com/v1/chat/completions";
+    const base: RequestInit = {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer secret-a" },
+      body: '{"prompt":"approved"}',
+    };
+    const digest = externalRequestDigest(url, base, scope);
+    expect(externalRequestDigest(url, { ...base, body: '{"prompt":"changed"}' }, scope)).not.toBe(digest);
+    expect(externalRequestDigest(url, { ...base, method: "PUT" }, scope)).not.toBe(digest);
+    expect(externalRequestDigest("https://api.groq.com/openai/v1/chat/completions", base, scope)).not.toBe(digest);
+    expect(externalRequestDigest(url, { ...base, headers: { "content-type": "application/json", "x-extra": "x" } }, scope)).not.toBe(digest);
+    // Secret rotation does not disclose or fingerprint the secret value itself.
+    expect(externalRequestDigest(url, { ...base, headers: { "content-type": "application/json", authorization: "Bearer secret-b" } }, scope)).toBe(digest);
+  });
+});
+
 describe("outbound gateway — fail closed", () => {
   const originalFetch = globalThis.fetch;
 
