@@ -1,11 +1,11 @@
 import { requireOwnerApi } from "@/lib/auth";
 import { createTask, runTask } from "@/lib/engine";
-import { resolveProvider } from "@/lib/llm";
+import { cloudModelRequestInfo, resolveProvider } from "@/lib/llm";
 import { logEvent } from "@/lib/audit";
 import { getPolicy } from "@/lib/policy";
 import { MAX_COMMAND_LENGTH, commandLimiter, tooManyRequests } from "@/lib/ratelimit";
 import { clientKey } from "@/lib/session";
-import { digestConsentContext, issueExternalConsent } from "@/lib/external-consent";
+import { issueExternalConsent } from "@/lib/external-consent";
 
 export const dynamic = "force-dynamic";
 
@@ -57,15 +57,16 @@ export async function POST(request: Request) {
         return Response.json({ ok: false, error: "لا يوجد مزوّد نموذج مهيأ." }, { status: 409 });
       }
 
-      let actualHost: string;
+      let requestInfo: ReturnType<typeof cloudModelRequestInfo>;
       try {
-        actualHost = new URL(provider.baseUrl).host;
+        requestInfo = cloudModelRequestInfo(command.trim(), provider);
       } catch {
         return Response.json(
-          { ok: false, error: "عنوان مزوّد النموذج غير صالح." },
+          { ok: false, error: "تعذّر إعداد بصمة آمنة لطلب النموذج." },
           { status: 503 },
         );
       }
+      const actualHost = requestInfo.host;
 
       if (
         body.approvedProvider !== provider.name ||
@@ -88,12 +89,15 @@ export async function POST(request: Request) {
         provider: provider.name,
         model: provider.model,
         host: actualHost,
-        requestDigest: digestConsentContext(command.trim()),
+        requestDigest: requestInfo.requestDigest,
         metadata: {
           commandLength: command.trim().length,
-          includesToolCatalog: true,
-          includesWorkspaceFileNames: true,
-          includesFileContents: false,
+          requestBytes: requestInfo.requestBytes,
+          includesOwnerCommand: requestInfo.includesOwnerCommand,
+          includesSystemPlanningInstructions: requestInfo.includesSystemPlanningInstructions,
+          includesToolCatalog: requestInfo.includesToolCatalog,
+          includesWorkspaceFileNames: requestInfo.includesWorkspaceFileNames,
+          includesFileContents: requestInfo.includesFileContents,
         },
       });
     }
