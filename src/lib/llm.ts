@@ -11,7 +11,7 @@ export type ProviderInfo = {
   label: string;
   model: string;
   configured: boolean;
-  destinationHost: string | null;
+  destinationHost?: string | null;
 };
 
 type ProviderRuntime = ProviderInfo & { key: string; baseUrl: string };
