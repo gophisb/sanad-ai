@@ -168,7 +168,7 @@ async function callProvider(provider: ProviderRuntime, system: string, user: str
         { role: "user", content: user },
       ],
     }),
-  }, { purpose: "cloud_model", provider: provider.name, model: provider.model, policy, ownerApproved: true, timeoutMs: 30_000 });
+  }, { purpose: "cloud_model", provider: provider.name, model: provider.model, ownerApproved: true, timeoutMs: 30_000 });
   if (!response.ok) throw new Error(`${provider.label} HTTP ${response.status}`);
   const data = (await response.json()) as {
     choices?: { message?: { content?: string } }[];
