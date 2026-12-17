@@ -2,7 +2,7 @@ import { asRecord, asString, type Plan, type PlannedStep } from "@/lib/types";
 import { TOOLS, catalogForPrompt } from "@/lib/tools";
 import { listWorkspaceFiles } from "@/lib/paths";
 import { externalFetch } from "@/lib/egress";
-import type { SecurityPolicy } from "@/lib/types";
+
 
 export type ProviderName = "openai" | "openrouter" | "groq" | "anthropic" | "gemini" | "none";
 
@@ -111,7 +111,7 @@ function userPrompt(command: string): string {
   ].join("\n");
 }
 
-async function callProvider(provider: ProviderRuntime, system: string, user: string, policy: SecurityPolicy): Promise<string> {
+async function callProvider(provider: ProviderRuntime, system: string, user: string): Promise<string> {
 
   if (provider.name === "anthropic") {
     const response = await externalFetch(`${provider.baseUrl}/messages`, {
@@ -127,7 +127,7 @@ async function callProvider(provider: ProviderRuntime, system: string, user: str
         system,
         messages: [{ role: "user", content: user }],
       }),
-    }, { purpose: "cloud_model", provider: provider.name, model: provider.model, policy, ownerApproved: true, timeoutMs: 30_000 });
+    }, { purpose: "cloud_model", provider: provider.name, model: provider.model, ownerApproved: true, timeoutMs: 30_000 });
     if (!response.ok) throw new Error(`Anthropic HTTP ${response.status}`);
     const data = (await response.json()) as { content?: { text?: string }[] };
     return (data.content ?? []).map((part) => part.text ?? "").join("\n");
@@ -218,9 +218,8 @@ export function validatePlan(raw: unknown, plannerLabel: string, fallbackTitle: 
 export async function planWithProvider(
   provider: ProviderRuntime,
   command: string,
-  policy: SecurityPolicy,
 ): Promise<Plan | null> {
-  const text = await callProvider(provider, SYSTEM_PROMPT, userPrompt(command), policy);
+  const text = await callProvider(provider, SYSTEM_PROMPT, userPrompt(command));
   const parsed = extractJson(text);
   return validatePlan(parsed, provider.name, command.slice(0, 60));
 }
