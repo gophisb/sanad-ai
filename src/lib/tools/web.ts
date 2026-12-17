@@ -19,6 +19,17 @@ export function installedSearchProvider(): string | null {
   return configuredProvider()?.label ?? null;
 }
 
+export function installedSearchDestination(): { label: string; host: string } | null {
+  const provider = configuredProvider();
+  if (!provider) return null;
+  const hosts: Record<string, string> = {
+    tavily: "api.tavily.com",
+    brave: "api.search.brave.com",
+    serper: "google.serper.dev",
+  };
+  return { label: provider.label, host: hosts[provider.name] };
+}
+
 async function runSearch(provider: ProviderConfig, query: string, limit: number): Promise<SearchHit[]> {
   const signal = AbortSignal.timeout(20_000);
 
