@@ -193,6 +193,40 @@ describe("outbound gateway — fail closed", () => {
     ).rejects.toThrow("الإنترنت معطّل");
   });
 
+  it("rejects a provider key being sent to another provider's otherwise-allowed host", async () => {
+    await updatePolicy({
+      internet: { enabled: true, approval_required: true },
+      cloud_model: { enabled: true, approval_required: true, provider: "openai" },
+    });
+    const url = "https://api.groq.com/openai/v1/chat/completions";
+    const init: RequestInit = {
+      method: "POST",
+      headers: { authorization: "Bearer test-key" },
+      body: "{}",
+    };
+    const requestDigest = externalRequestDigest(url, init, {
+      purpose: "cloud_model",
+      provider: "openai",
+      model: "gpt-4o-mini",
+    });
+    const consentToken = await issueExternalConsent({
+      purpose: "cloud_model",
+      provider: "openai",
+      model: "gpt-4o-mini",
+      host: "api.groq.com",
+      requestDigest,
+    });
+    globalThis.fetch = vi.fn();
+    await expect(externalFetch(url, init, {
+      purpose: "cloud_model",
+      provider: "openai",
+      model: "gpt-4o-mini",
+      consentToken,
+      requestDigest,
+    })).rejects.toThrow("مضيف الوجهة لا يطابق المزوّد المحدد");
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
   it("consumes a matching consent token once and rejects replay", async () => {
     await updatePolicy({
       internet: { enabled: true, approval_required: true },
