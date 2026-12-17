@@ -473,22 +473,26 @@ export async function planTask(
       return { plan: buildLocalPlan(command), note };
     }
     try {
-      // Persist an intent record before any data leaves the application.
+      const requestInfo = cloudModelRequestInfo(command.trim(), provider);
+      // Persist an intent record with the exact payload fingerprint before network I/O.
       await logEventStrict("CLOUD_MODEL_REQUESTED", {
         actor: "owner",
         severity: "notice",
         detail: {
           provider: provider.name,
           model: provider.model,
-          destinationHost: new URL(provider.baseUrl).host,
+          destinationHost: requestInfo.host,
+          requestDigest: requestInfo.requestDigest,
+          requestBytes: requestInfo.requestBytes,
           commandLength: command.length,
-          includesToolCatalog: true,
-          includesWorkspaceFileNames: true,
-          includesFileContents: false,
+          includesOwnerCommand: requestInfo.includesOwnerCommand,
+          includesSystemPlanningInstructions: requestInfo.includesSystemPlanningInstructions,
+          includesToolCatalog: requestInfo.includesToolCatalog,
+          includesWorkspaceFileNames: requestInfo.includesWorkspaceFileNames,
+          includesFileContents: requestInfo.includesFileContents,
         },
       });
       if (!options.externalConsentToken) throw new Error("موافقة النموذج الخارجي غير موجودة.");
-      const requestInfo = cloudModelRequestInfo(command.trim(), provider);
       const plan = await planWithProvider(provider, command, options.externalConsentToken, requestInfo.requestDigest);
       if (!plan) throw new Error("plan rejected by validator");
       await logEvent("CLOUD_MODEL_PLAN_ACCEPTED", {
