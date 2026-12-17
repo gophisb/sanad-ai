@@ -2,13 +2,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { desc, eq, sql } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/db";
 import { auditEvents, settings } from "@/db/schema";
 import { logEvent } from "@/lib/audit";
 import { auditGuardActive } from "@/lib/dbguard";
 import { evaluateGate, type GateSubject } from "@/lib/gate";
 import { externalFetch } from "@/lib/egress";
+import { digestConsentContext, issueExternalConsent } from "@/lib/external-consent";
 import {
   PROJECT_ROOT,
   PROJECT_ROOT_SOURCE,
@@ -116,12 +117,90 @@ describe("gate — single decision point (G1)", () => {
 });
 
 describe("outbound gateway — fail closed", () => {
-  it("refuses an external request when the owner did not approve it", async () => {
-    await expect(externalFetch("https://api.openai.com/v1/chat/completions", {}, { purpose: "cloud_model", provider: "openai", ownerApproved: false })).rejects.toThrow("موافقة المالك الصريحة");
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    vi.restoreAllMocks();
+  });
+
+  it("refuses an external request without a server-issued consent token", async () => {
+    await updatePolicy({
+      internet: { enabled: true, approval_required: true },
+      cloud_model: { enabled: true, approval_required: true, provider: "openai" },
+    });
+    await expect(
+      externalFetch("https://api.openai.com/v1/chat/completions", {}, {
+        purpose: "cloud_model",
+        provider: "openai",
+        consentToken: "",
+        requestDigest: digestConsentContext("test command"),
+      }),
+    ).rejects.toThrow("موافقة اتصال خارجية");
   });
 
   it("refuses all external requests while internet policy is disabled", async () => {
-    await expect(externalFetch("https://api.openai.com/v1/chat/completions", {}, { purpose: "cloud_model", provider: "openai", ownerApproved: true })).rejects.toThrow("الإنترنت معطّل");
+    await expect(
+      externalFetch("https://api.openai.com/v1/chat/completions", {}, {
+        purpose: "cloud_model",
+        provider: "openai",
+        consentToken: "not-a-real-token",
+        requestDigest: digestConsentContext("test command"),
+      }),
+    ).rejects.toThrow("الإنترنت معطّل");
+  });
+
+  it("consumes a matching consent token once and rejects replay", async () => {
+    await updatePolicy({
+      internet: { enabled: true, approval_required: true },
+      cloud_model: { enabled: true, approval_required: true, provider: "openai" },
+    });
+    const requestDigest = digestConsentContext("approved command");
+    const consentToken = await issueExternalConsent({
+      purpose: "cloud_model",
+      provider: "openai",
+      model: "gpt-4o-mini",
+      host: "api.openai.com",
+      requestDigest,
+    });
+    globalThis.fetch = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+    const options = {
+      purpose: "cloud_model" as const,
+      provider: "openai",
+      model: "gpt-4o-mini",
+      consentToken,
+      requestDigest,
+    };
+    const first = await externalFetch("https://api.openai.com/v1/chat/completions", { method: "POST", body: "{}" }, options);
+    expect(first.status).toBe(200);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    await expect(
+      externalFetch("https://api.openai.com/v1/chat/completions", { method: "POST", body: "{}" }, options),
+    ).rejects.toThrow("استُخدمت سابقاً");
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects consent bound to another destination or request digest", async () => {
+    await updatePolicy({
+      internet: { enabled: true, approval_required: true },
+      cloud_model: { enabled: true, approval_required: true, provider: "openai" },
+    });
+    const consentToken = await issueExternalConsent({
+      purpose: "cloud_model",
+      provider: "openai",
+      model: "gpt-4o-mini",
+      host: "api.openai.com",
+      requestDigest: digestConsentContext("approved command"),
+    });
+    await expect(
+      externalFetch("https://api.openai.com/v1/chat/completions", {}, {
+        purpose: "cloud_model",
+        provider: "openai",
+        model: "gpt-4o-mini",
+        consentToken,
+        requestDigest: digestConsentContext("different command"),
+      }),
+    ).rejects.toThrow("لا تطابق الوجهة أو البيانات");
   });
 });
 
