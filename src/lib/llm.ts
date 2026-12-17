@@ -113,7 +113,7 @@ function userPrompt(command: string): string {
   ].join("\n");
 }
 
-async function callProvider(provider: ProviderRuntime, system: string, user: string): Promise<string> {
+async function callProvider(provider: ProviderRuntime, system: string, user: string, consentToken: string, requestDigest: string): Promise<string> {
 
   if (provider.name === "anthropic") {
     const response = await externalFetch(`${provider.baseUrl}/messages`, {
@@ -129,7 +129,7 @@ async function callProvider(provider: ProviderRuntime, system: string, user: str
         system,
         messages: [{ role: "user", content: user }],
       }),
-    }, { purpose: "cloud_model", provider: provider.name, model: provider.model, ownerApproved: true, timeoutMs: 30_000 });
+    }, { purpose: "cloud_model", provider: provider.name, model: provider.model, consentToken, requestDigest, timeoutMs: 30_000 });
     if (!response.ok) throw new Error(`Anthropic HTTP ${response.status}`);
     const data = (await response.json()) as { content?: { text?: string }[] };
     return (data.content ?? []).map((part) => part.text ?? "").join("\n");
@@ -145,7 +145,7 @@ async function callProvider(provider: ProviderRuntime, system: string, user: str
         contents: [{ role: "user", parts: [{ text: user }] }],
         generationConfig: { temperature: 0.2, responseMimeType: "application/json" },
       }),
-    }, { purpose: "cloud_model", provider: provider.name, model: provider.model, ownerApproved: true, timeoutMs: 30_000 });
+    }, { purpose: "cloud_model", provider: provider.name, model: provider.model, consentToken, requestDigest, timeoutMs: 30_000 });
     if (!response.ok) throw new Error(`Gemini HTTP ${response.status}`);
     const data = (await response.json()) as {
       candidates?: { content?: { parts?: { text?: string }[] } }[];
@@ -168,7 +168,7 @@ async function callProvider(provider: ProviderRuntime, system: string, user: str
         { role: "user", content: user },
       ],
     }),
-  }, { purpose: "cloud_model", provider: provider.name, model: provider.model, ownerApproved: true, timeoutMs: 30_000 });
+  }, { purpose: "cloud_model", provider: provider.name, model: provider.model, consentToken, requestDigest, timeoutMs: 30_000 });
   if (!response.ok) throw new Error(`${provider.label} HTTP ${response.status}`);
   const data = (await response.json()) as {
     choices?: { message?: { content?: string } }[];
@@ -220,8 +220,10 @@ export function validatePlan(raw: unknown, plannerLabel: string, fallbackTitle: 
 export async function planWithProvider(
   provider: ProviderRuntime,
   command: string,
+  consentToken: string,
+  requestDigest: string,
 ): Promise<Plan | null> {
-  const text = await callProvider(provider, SYSTEM_PROMPT, userPrompt(command));
+  const text = await callProvider(provider, SYSTEM_PROMPT, userPrompt(command), consentToken, requestDigest);
   const parsed = extractJson(text);
   return validatePlan(parsed, provider.name, command.slice(0, 60));
 }
