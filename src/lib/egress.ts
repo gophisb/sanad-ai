@@ -80,7 +80,10 @@ export async function externalFetch(
   const url = input instanceof URL ? input : new URL(input);
   assertDestination(url, options.purpose);
 
-  if (init.body !== undefined && init.body !== null && typeof init.body !== "string") {\n    throw new Error("نوع جسم الطلب غير مدعوم في بوابة الاتصال الخارجي.");\n  }\n  const body = typeof init.body === "string" ? init.body : "";
+  if (init.body !== undefined && init.body !== null && typeof init.body !== "string") {
+    throw new Error("نوع جسم الطلب غير مدعوم في بوابة الاتصال الخارجي.");
+  }
+  const body = typeof init.body === "string" ? init.body : "";
   if (new TextEncoder().encode(body).byteLength > MAX_REQUEST_BYTES) {
     throw new Error("الطلب المرسل إلى المزود يتجاوز الحد المسموح.");
   }
