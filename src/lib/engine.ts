@@ -9,13 +9,14 @@ import {
 } from "@/db/schema";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { logEvent, logEventStrict } from "@/lib/audit";
-import { digestConsentContext, issueExternalConsent } from "@/lib/external-consent";
-import { installedSearchConsentInfo } from "@/lib/tools/web";
+import { issueExternalConsent } from "@/lib/external-consent";
+import { installedSearchConsentInfo, searchRequestDigest } from "@/lib/tools/web";
 import { evaluateGate } from "@/lib/gate";
 import { planTask } from "@/lib/planner";
 import { getPolicy } from "@/lib/policy";
 import { getTool } from "@/lib/tools";
 import {
+  asNumber,
   asRecord,
   asString,
   type StepSummary,
@@ -331,7 +332,7 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
         purpose: "web_search",
         provider: destination.name,
         host: destination.host,
-        requestDigest: digestConsentContext(asString(input.query).trim()),
+        requestDigest: searchRequestDigest(asString(input.query).trim(), Math.min(Math.max(asNumber(input.limit, 5), 1), 10)) ?? (() => { throw new Error("تعذّر حساب بصمة طلب البحث."); })(),
         metadata: { taskId, stepId: step.id, approvedAt: step.approvedAt.toISOString() },
       });
     }
