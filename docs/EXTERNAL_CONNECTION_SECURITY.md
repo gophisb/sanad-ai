@@ -16,12 +16,12 @@ Browser requests to same-origin `/api/*` routes are application traffic, not thi
 
 ## Destination and transport controls
 
-The gateway allows only HTTPS and binds each provider identity to its own exact host:
+The gateway allows only HTTPS and binds each provider identity to its exact host, API path and HTTP method:
 
 - Hosted models: OpenAI → `api.openai.com`; OpenRouter → `openrouter.ai`; Groq → `api.groq.com`; Anthropic → `api.anthropic.com`; Gemini → `generativelanguage.googleapis.com`.
 - Search: Tavily → `api.tavily.com`; Brave → `api.search.brave.com`; Serper → `google.serper.dev`.
 
-A provider cannot send its credential to another provider's otherwise-allowed host. Custom endpoints, non-default ports, URL-embedded credentials and unlisted hosts are rejected. Redirects are rejected rather than followed. Request bodies are limited to 256 KiB; response bodies are limited to 2 MiB; requests have a bounded timeout.
+A provider cannot send its credential to another provider's otherwise-allowed host or to an unrelated API path on its own host. Custom endpoints, non-default ports, URL-embedded credentials, unexpected HTTP methods and unlisted hosts are rejected. Redirects are rejected rather than followed. Request bodies are limited to 256 KiB; response bodies are limited to 2 MiB; requests have a bounded timeout.
 
 ## Data disclosure
 
