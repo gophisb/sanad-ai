@@ -25,7 +25,22 @@ export async function POST(request: Request) {
         { status: 413 },
       );
     }
-    if (body.useLlm === true) {\n      const policy = await getPolicy();\n      if (!policy.internet.enabled || !policy.cloud_model.enabled) {\n        return Response.json({ ok: false, error: "الاتصال الخارجي معطّل في السياسة الأمنية." }, { status: 403 });\n      }\n      const provider = resolveProvider(policy.cloud_model.provider);\n      if (!provider) return Response.json({ ok: false, error: "لا يوجد مزوّد نموذج مهيأ." }, { status: 409 });\n      let actualHost = "";\n      try { actualHost = new URL(provider.baseUrl).host; } catch {\n        return Response.json({ ok: false, error: "عنوان مزوّد النموذج غير صالح." }, { status: 503 });\n      }\n      if (body.approvedProvider !== provider.name || body.approvedModel !== provider.model || body.approvedHost !== actualHost) {\n        return Response.json({ ok: false, error: "تغيّرت وجهة النموذج أو هويته منذ عرض الموافقة. حدّث الصفحة وراجع الوجهة قبل إعادة المحاولة.", code: "EXTERNAL_CONSENT_MISMATCH" }, { status: 409 });\n      }\n    }\n    const created = await createTask(command, { useLlm: Boolean(body.useLlm) });
+    if (body.useLlm === true) {
+      const policy = await getPolicy();
+      if (!policy.internet.enabled || !policy.cloud_model.enabled) {
+        return Response.json({ ok: false, error: "الاتصال الخارجي معطّل في السياسة الأمنية." }, { status: 403 });
+      }
+      const provider = resolveProvider(policy.cloud_model.provider);
+      if (!provider) return Response.json({ ok: false, error: "لا يوجد مزوّد نموذج مهيأ." }, { status: 409 });
+      let actualHost = "";
+      try { actualHost = new URL(provider.baseUrl).host; } catch {
+        return Response.json({ ok: false, error: "عنوان مزوّد النموذج غير صالح." }, { status: 503 });
+      }
+      if (body.approvedProvider !== provider.name || body.approvedModel !== provider.model || body.approvedHost !== actualHost) {
+        return Response.json({ ok: false, error: "تغيّرت وجهة النموذج أو هويته منذ عرض الموافقة. حدّث الصفحة وراجع الوجهة قبل إعادة المحاولة.", code: "EXTERNAL_CONSENT_MISMATCH" }, { status: 409 });
+      }
+    }
+    const created = await createTask(command, { useLlm: Boolean(body.useLlm) });
     const advanced = await runTask(created.task.id);
     return Response.json({ ok: true, task: advanced ?? created });
   } catch (error) {
