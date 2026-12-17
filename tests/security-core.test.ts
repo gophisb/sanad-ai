@@ -50,7 +50,7 @@ describe("gate — single decision point (G1)", () => {
     );
   });
 
-  it("enabled without approval → allow", () => {
+  it("external tools always require owner approval even if the internet approval flag is disabled", () => {\n    const policy = defaultPolicy();\n    policy.internet.enabled = true;\n    policy.internet.approval_required = false;\n    expect(evaluateGate(subject({ section: "internet", risk: "external" }), {}, policy).decision).toBe("require_approval");\n  });\n\n  it("enabled without approval → allow", () => {
     expect(evaluateGate(subject({ section: "report_write" }), {}, defaultPolicy()).decision).toBe("allow");
   });
 
