@@ -86,7 +86,10 @@ export const memoryRecall: ToolSpec = {
   risk: "sensitive",
   section: "memory_read",
   inputs: ["query", "limit"],
-  async run(input) {
+  async run(input, ctx) {
+    if (!ctx.policy.memory_read.enabled) {
+      return { ok: false, summary: "استرجاع الذاكرة معطّل في السياسة.", error: "memory_read disabled" };
+    }
     const query = asString(input.query).trim();
     const limit = Math.min(Math.max(asNumber(input.limit, 8), 1), 25);
     try {
