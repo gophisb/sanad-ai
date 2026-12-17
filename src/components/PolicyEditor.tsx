@@ -10,6 +10,7 @@ type SectionKey =
   | "data_analysis"
   | "report_write"
   | "memory_write"
+  | "memory_read"
   | "internet"
   | "command_exec"
   | "cloud_model";
@@ -38,6 +39,7 @@ const SECTIONS: { key: SectionKey; label: string; hint: string; dirsLabel?: stri
   { key: "data_analysis", label: "تحليل البيانات", hint: "تحليل CSV/JSON — يتطلب أيضاً تصريح القراءة المحلية" },
   { key: "report_write", label: "إنشاء التقارير", hint: "بناء تقارير Markdown وحفظها في قاعدة البيانات" },
   { key: "memory_write", label: "الكتابة في الذاكرة", hint: "حفظ المعلومات؛ موافقة المالك مطلوبة دائماً ولا يمكن تعطيلها" },
+  { key: "memory_read", label: "استرجاع الذاكرة", hint: "قراءة الذاكرة لها صلاحية مستقلة عن الكتابة؛ يمكن إيقافها أو فرض موافقة المالك" },
   { key: "internet", label: "الإنترنت", hint: "أي اتصال خارجي — معطّل افتراضياً" },
   { key: "command_exec", label: "تنفيذ أوامر النظام", hint: "غير مُنفَّذ في هذه النسخة؛ يبقى معطّلاً" },
   { key: "cloud_model", label: "النموذج اللغوي الخارجي", hint: "يتطلب تفعيل الإنترنت أيضاً، وموافقة مستقلة لكل مهمة مع عرض وجهة الإرسال." },
@@ -110,6 +112,7 @@ export default function PolicyEditor({
       data_analysis: draft.data_analysis,
       report_write: draft.report_write,
       memory_write: { ...draft.memory_write, approval_required: true },
+      memory_read: draft.memory_read,
       internet: draft.internet,
       command_exec: draft.command_exec,
       cloud_model: { ...draft.cloud_model, provider: policy.cloud_model.provider },
