@@ -213,7 +213,7 @@ describe("outbound gateway — fail closed", () => {
       cloud_model: { enabled: true, approval_required: true, provider: "openai" },
     });
     const url = "https://api.openai.com/v1/chat/completions";
-    const approvedInit: RequestInit = { method: "POST", body: "{\\"approved\\":true}" };
+    const approvedInit: RequestInit = { method: "POST", body: '{"approved":true}' };
     const requestDigest = externalRequestDigest(url, approvedInit, { purpose: "cloud_model", provider: "openai", model: "gpt-4o-mini" });
     const consentToken = await issueExternalConsent({
       purpose: "cloud_model",
@@ -223,7 +223,7 @@ describe("outbound gateway — fail closed", () => {
       requestDigest,
     });
     await expect(
-      externalFetch(url, { method: "POST", body: "{\\"approved\\":false}" }, {
+      externalFetch(url, { method: "POST", body: '{"approved":false}' }, {
         purpose: "cloud_model",
         provider: "openai",
         model: "gpt-4o-mini",
