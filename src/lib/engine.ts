@@ -24,6 +24,7 @@ import {
   type StepSummary,
   type ToolContext,
   type ToolResult,
+  type ToolVerification,
 } from "@/lib/types";
 
 export type TaskDetail = {
@@ -268,6 +269,19 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
     if (step.status !== "pending") return settleOnStep(detail, step);
 
     const spec = getTool(step.tool);
+    if (spec?.requiresVerification && !spec.verify) {
+      await logEventStrict("TOOL_VERIFICATION_UNAVAILABLE", {
+        actor: "security_gate",
+        severity: "critical",
+        detail: { taskId, stepId: step.id, tool: spec.name },
+      });
+      await db
+        .update(taskSteps)
+        .set({ status: "failed", error: "لا يوجد مدقق مستقل للأثر المطلوب.", finishedAt: new Date() })
+        .where(eq(taskSteps.id, step.id));
+      await setTaskStatus(taskId, "failed");
+      return getTaskDetail(taskId);
+    }
     if (!spec) {
       await db
         .update(taskSteps)
@@ -396,6 +410,47 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
       };
     }
     const durationMs = Date.now() - startedAt;
+
+    if (result.ok && spec.requiresVerification) {
+      let verification: ToolVerification;
+      try {
+        if (!spec.verify) throw new Error("post-action verifier is not registered");
+        await logEventStrict("TOOL_VERIFICATION_STARTED", {
+          actor: "verification_engine",
+          severity: "notice",
+          detail: { taskId, stepId: step.id, tool: spec.name },
+        });
+        verification = await spec.verify(input, ctx, result);
+        await logEventStrict("TOOL_VERIFICATION_COMPLETED", {
+          actor: "verification_engine",
+          severity: verification.ok ? "info" : "warning",
+          detail: {
+            taskId,
+            stepId: step.id,
+            tool: spec.name,
+            ok: verification.ok,
+            summary: verification.summary.slice(0, 180),
+            evidence: verification.evidence ?? {},
+          },
+        });
+      } catch (error) {
+        const reason = error instanceof Error ? error.message.slice(0, 180) : "verification failed";
+        await logEvent("TOOL_VERIFICATION_FAILED", {
+          actor: "verification_engine",
+          severity: "critical",
+          detail: { taskId, stepId: step.id, tool: spec.name, error: reason },
+        });
+        verification = { ok: false, summary: reason };
+      }
+
+      if (!verification.ok) {
+        result = {
+          ok: false,
+          summary: "اكتمل التنفيذ الأولي، لكن فشل التحقق من الأثر المحفوظ؛ لم تُسجّل الخطوة ناجحة.",
+          error: verification.summary,
+        };
+      }
+    }
 
     if (!result.ok) {
       await db
