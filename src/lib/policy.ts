@@ -110,7 +110,7 @@ export function coercePolicy(raw: unknown): SecurityPolicy {
     },
     data_analysis: section(input.data_analysis, base.data_analysis),
     report_write: section(input.report_write, base.report_write),
-    memory_write: section(input.memory_write, base.memory_write),
+    memory_write: { ...section(input.memory_write, base.memory_write), approval_required: true },
     internet: section(input.internet, base.internet),
     command_exec: section(input.command_exec, base.command_exec),
     background_exec: {
