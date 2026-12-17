@@ -18,6 +18,26 @@ const ALLOWED_HOSTS: Record<ExternalPurpose, string[]> = {
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const MAX_REQUEST_BYTES = 256 * 1024;
 
+export function externalRequestDigest(
+  input: string | URL,
+  init: RequestInit,
+  scope: { purpose: ExternalPurpose; provider: string; model?: string },
+): string {
+  const url = input instanceof URL ? input.toString() : new URL(input).toString();
+  const headers = new Headers(init.headers);
+  const headerNames = [...headers.keys()].map((name) => name.toLowerCase()).sort();
+  const body = typeof init.body === "string" ? init.body : "";
+  return digestConsentContext(JSON.stringify({
+    purpose: scope.purpose,
+    provider: scope.provider,
+    model: scope.model ?? null,
+    url,
+    method: (init.method ?? "GET").toUpperCase(),
+    headerNames,
+    body,
+  }));
+}
+
 function assertDestination(url: URL, purpose: ExternalPurpose): void {
   if (url.protocol !== "https:") throw new Error("الاتصال الخارجي يتطلب HTTPS.");
   if (url.username || url.password) throw new Error("بيانات اعتماد داخل عنوان الوجهة مرفوضة.");
@@ -88,6 +108,14 @@ export async function externalFetch(
     throw new Error("نوع جسم الطلب غير مدعوم في بوابة الاتصال الخارجي.");
   }
   const body = typeof init.body === "string" ? init.body : "";
+  const actualDigest = externalRequestDigest(url, init, {
+    purpose: options.purpose,
+    provider: options.provider,
+    model: options.model,
+  });
+  if (actualDigest !== options.requestDigest) {
+    throw new Error("بصمة الطلب الفعلي لا تطابق الموافقة؛ أُوقف الاتصال قبل إرسال البيانات.");
+  }
   if (new TextEncoder().encode(body).byteLength > MAX_REQUEST_BYTES) {
     throw new Error("الطلب المرسل إلى المزود يتجاوز الحد المسموح.");
   }
