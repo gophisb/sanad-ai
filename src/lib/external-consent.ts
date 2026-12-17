@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { and, eq, like, lt } from "drizzle-orm";
+import { and, eq, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { settings } from "@/db/schema";
 import { logEventStrict } from "@/lib/audit";
@@ -38,7 +38,7 @@ export async function issueExternalConsent(scope: ExternalConsentScope): Promise
 
   // Opportunistically remove abandoned consent records; this never touches audit history.
   await db.delete(settings).where(
-    and(like(settings.key, `${CONSENT_PREFIX}%`), lt(settings.updatedAt, new Date(now.getTime() - 10 * 60_000))),
+    and(sql`left(${settings.key}, ${CONSENT_PREFIX.length}) = ${CONSENT_PREFIX}`, lt(settings.updatedAt, new Date(now.getTime() - 10 * 60_000))),
   );
 
   await db.insert(settings).values({ key, value: stored, updatedAt: now });
