@@ -32,7 +32,9 @@ Recent hardening on the feature branch establishes:
 - owner deletion remains available even when memory writes are disabled;
 - agent-originated memory writes emit strict intent audit and a completion audit event.
 
-**Known gap:** the current `memory.recall` tool is read-only and has no dedicated `memory_read` policy section. Before Shadow Memory is used by autonomous, external or multi-agent workflows, read authorization must be separated from write authorization and tested. This specification does not silently claim that gap is already closed.
+**Read/write separation now present on this feature branch:** `memory.recall` is assigned to a dedicated `memory_read` policy section; the section defaults to enabled with owner approval required, can be disabled independently, is exposed in the owner policy editor, and is checked both by the central gate and inside the recall tool. Automated gate tests cover deny, approval and owner-configured allow cases.
+
+**Remaining gaps:** memory records still lack provenance/trust metadata, expiry, quarantine and supersession; recall results are not yet labeled by trust; export/correction lifecycle remains incomplete. The Shadow Memory layer therefore remains design-only until the implementation gates below are met.
 
 ## 3. Non-negotiable invariants
 
