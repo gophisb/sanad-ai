@@ -31,7 +31,9 @@ Custom endpoints, non-default ports, URL-embedded credentials and unlisted hosts
 
 ## Audit
 
-A random 256-bit consent token is issued for 60 seconds and stored by its SHA-256 digest in the existing settings table; the raw token is never persisted. Its scope binds purpose, provider, model (when applicable), exact destination host and a SHA-256 digest of the approved command or search query. The gateway atomically deletes the stored token before network I/O, so replay and concurrent reuse fail. A mismatch also consumes the token and is denied. No new table or dependency is introduced.\n\nStrict audit records cover consent issuance, consumption/rejection, connection start, completion and failure. They contain provider/host and safe metadata, never the token, API keys or raw request content. If a strict audit write fails, the gateway does not send the request.
+A random 256-bit consent token is issued for 60 seconds and stored by its SHA-256 digest in the existing settings table; the raw token is never persisted. Its scope binds purpose, provider, model (when applicable), exact destination host and a SHA-256 digest of the approved command or search query. The gateway atomically deletes the stored token before network I/O, so replay and concurrent reuse fail. A mismatch also consumes the token and is denied. No new table or dependency is introduced.
+
+Strict audit records cover consent issuance, consumption/rejection, connection start, completion and failure. They contain provider/host and safe metadata, never the token, API keys or raw request content. If a strict audit write fails, the gateway does not send the request.
 
 ## Operational verification still required
 
