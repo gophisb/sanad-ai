@@ -8,7 +8,7 @@ import type { SecurityPolicy } from "@/lib/types";
 import type { AuditJson, TaskDetailJson } from "@/lib/view";
 
 type Props = {
-  provider: { label: string; model: string; configured: boolean };
+  provider: { label: string; model: string; configured: boolean; destinationHost?: string | null };
   policy: SecurityPolicy;
   initialTask: TaskDetailJson | null;
   initialEvents: AuditJson[];
@@ -135,7 +135,7 @@ export default function Console({
                 type="checkbox"
                 checked={useLlm}
                 onChange={(event) => setUseLlm(event.target.checked)}
-                disabled={!provider.configured || !policy.cloud_model.enabled}
+                disabled={!provider.configured || !policy.internet.enabled || !policy.cloud_model.enabled}
                 className="mt-0.5 h-4 w-4 accent-emerald-500"
               />
               <span>
@@ -143,9 +143,11 @@ export default function Console({
                 <span className="block text-slate-500">
                   {!provider.configured
                     ? "لا يوجد مزوّد مهيأ — المخطِّط المحلي يعمل بالكامل دون إنترنت."
-                    : !policy.cloud_model.enabled
-                      ? "معطّل في السياسة الأمنية."
-                      : `المزوّد: ${provider.label} (${provider.model}) — سيُرسل نص الطلب وكتالوج الأدوات وأسماء ملفات مساحة العمل إلى المزوّد، دون محتوى الملفات. هذه موافقة لهذه المهمة فقط.`}
+                    : !policy.internet.enabled
+                      ? "الاتصال الخارجي محظور: فعّل الإنترنت أولاً من السياسة الأمنية."
+                      : !policy.cloud_model.enabled
+                        ? "النموذج الخارجي معطّل في السياسة الأمنية."
+                        : `الوجهة: ${provider.destinationHost ?? "غير معروفة"} · المزوّد: ${provider.label} (${provider.model}). سيُرسل نص الطلب وكتالوج الأدوات وأسماء ملفات مساحة العمل، دون محتوى الملفات. بتحديد هذا الخيار فأنت توافق على هذا الإرسال لهذه المهمة فقط.`}
                 </span>
               </span>
             </label>
