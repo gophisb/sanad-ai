@@ -8,6 +8,7 @@ import { auditEvents, settings } from "@/db/schema";
 import { logEvent } from "@/lib/audit";
 import { auditGuardActive } from "@/lib/dbguard";
 import { evaluateGate, type GateSubject } from "@/lib/gate";
+import { externalFetch } from "@/lib/egress";
 import {
   PROJECT_ROOT,
   PROJECT_ROOT_SOURCE,
@@ -114,7 +115,7 @@ describe("gate — single decision point (G1)", () => {
   });
 });
 
-describe("policy — owner-controlled, coerced, versioned", () => {
+describe("outbound gateway — fail closed", () => {\n  it("refuses an external request when the owner did not approve it", async () => {\n    await expect(externalFetch("https://api.openai.com/v1/chat/completions", {}, { purpose: "cloud_model", provider: "openai", ownerApproved: false })).rejects.toThrow("موافقة المالك الصريحة");\n  });\n\n  it("refuses all external requests while internet policy is disabled", async () => {\n    await expect(externalFetch("https://api.openai.com/v1/chat/completions", {}, { purpose: "cloud_model", provider: "openai", ownerApproved: true })).rejects.toThrow("الإنترنت معطّل");\n  });\n});\n\ndescribe("policy — owner-controlled, coerced, versioned", () => {
   beforeEach(async () => {
     await db.delete(settings).where(eq(settings.key, POLICY_KEY));
   });
@@ -122,6 +123,7 @@ describe("policy — owner-controlled, coerced, versioned", () => {
   it("defaults deny external and execution capabilities", async () => {
     const policy = await getPolicy();
     expect(policy.internet.enabled).toBe(false);
+    expect(policy.cloud_model.enabled).toBe(false);
     expect(policy.command_exec.enabled).toBe(false);
     expect(policy.cloud_model.approval_required).toBe(true);
     expect(policy.background_exec.enabled).toBe(false);
