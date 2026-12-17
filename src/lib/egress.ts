@@ -108,6 +108,10 @@ export async function externalFetch(
     throw new Error("نوع جسم الطلب غير مدعوم في بوابة الاتصال الخارجي.");
   }
   const body = typeof init.body === "string" ? init.body : "";
+  const requestBytes = new TextEncoder().encode(body).byteLength;
+  if (requestBytes > MAX_REQUEST_BYTES) {
+    throw new Error("الطلب المرسل إلى المزود يتجاوز الحد المسموح.");
+  }
   const actualDigest = externalRequestDigest(url, init, {
     purpose: options.purpose,
     provider: options.provider,
@@ -115,9 +119,6 @@ export async function externalFetch(
   });
   if (actualDigest !== options.requestDigest) {
     throw new Error("بصمة الطلب الفعلي لا تطابق الموافقة؛ أُوقف الاتصال قبل إرسال البيانات.");
-  }
-  if (new TextEncoder().encode(body).byteLength > MAX_REQUEST_BYTES) {
-    throw new Error("الطلب المرسل إلى المزود يتجاوز الحد المسموح.");
   }
 
   await consumeExternalConsent(options.consentToken, {
