@@ -4,15 +4,19 @@ import { consumeExternalConsent, digestConsentContext } from "@/lib/external-con
 
 export type ExternalPurpose = "cloud_model" | "web_search";
 
-const ALLOWED_HOSTS: Record<ExternalPurpose, string[]> = {
-  cloud_model: [
-    "api.openai.com",
-    "openrouter.ai",
-    "api.groq.com",
-    "api.anthropic.com",
-    "generativelanguage.googleapis.com",
-  ],
-  web_search: ["api.tavily.com", "api.search.brave.com", "google.serper.dev"],
+const PROVIDER_HOSTS: Record<ExternalPurpose, Record<string, string>> = {
+  cloud_model: {
+    openai: "api.openai.com",
+    openrouter: "openrouter.ai",
+    groq: "api.groq.com",
+    anthropic: "api.anthropic.com",
+    gemini: "generativelanguage.googleapis.com",
+  },
+  web_search: {
+    tavily: "api.tavily.com",
+    brave: "api.search.brave.com",
+    serper: "google.serper.dev",
+  },
 };
 
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
@@ -38,12 +42,13 @@ export function externalRequestDigest(
   }));
 }
 
-function assertDestination(url: URL, purpose: ExternalPurpose): void {
+function assertDestination(url: URL, purpose: ExternalPurpose, provider: string): void {
   if (url.protocol !== "https:") throw new Error("الاتصال الخارجي يتطلب HTTPS.");
   if (url.username || url.password) throw new Error("بيانات اعتماد داخل عنوان الوجهة مرفوضة.");
   if (url.port && url.port !== "443") throw new Error("منافذ الاتصال المخصصة غير مسموحة.");
-  if (!ALLOWED_HOSTS[purpose].includes(url.hostname.toLowerCase())) {
-    throw new Error(`وجهة خارجية غير معتمدة لهذا المسار: ${url.hostname}`);
+  const expectedHost = PROVIDER_HOSTS[purpose][provider];
+  if (!expectedHost || url.hostname.toLowerCase() !== expectedHost) {
+    throw new Error("مضيف الوجهة لا يطابق المزوّد المحدد؛ أُوقف الإرسال قبل استهلاك الموافقة.");
   }
 }
 
@@ -102,7 +107,7 @@ export async function externalFetch(
   if (section.enabled !== true) throw new Error("الاتصال الخارجي محظور في السياسة الأمنية.");
 
   const url = input instanceof URL ? input : new URL(input);
-  assertDestination(url, options.purpose);
+  assertDestination(url, options.purpose, options.provider);
 
   if (init.body !== undefined && init.body !== null && typeof init.body !== "string") {
     throw new Error("نوع جسم الطلب غير مدعوم في بوابة الاتصال الخارجي.");
