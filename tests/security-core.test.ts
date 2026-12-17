@@ -115,7 +115,17 @@ describe("gate — single decision point (G1)", () => {
   });
 });
 
-describe("outbound gateway — fail closed", () => {\n  it("refuses an external request when the owner did not approve it", async () => {\n    await expect(externalFetch("https://api.openai.com/v1/chat/completions", {}, { purpose: "cloud_model", provider: "openai", ownerApproved: false })).rejects.toThrow("موافقة المالك الصريحة");\n  });\n\n  it("refuses all external requests while internet policy is disabled", async () => {\n    await expect(externalFetch("https://api.openai.com/v1/chat/completions", {}, { purpose: "cloud_model", provider: "openai", ownerApproved: true })).rejects.toThrow("الإنترنت معطّل");\n  });\n});\n\ndescribe("policy — owner-controlled, coerced, versioned", () => {
+describe("outbound gateway — fail closed", () => {
+  it("refuses an external request when the owner did not approve it", async () => {
+    await expect(externalFetch("https://api.openai.com/v1/chat/completions", {}, { purpose: "cloud_model", provider: "openai", ownerApproved: false })).rejects.toThrow("موافقة المالك الصريحة");
+  });
+
+  it("refuses all external requests while internet policy is disabled", async () => {
+    await expect(externalFetch("https://api.openai.com/v1/chat/completions", {}, { purpose: "cloud_model", provider: "openai", ownerApproved: true })).rejects.toThrow("الإنترنت معطّل");
+  });
+});
+
+describe("policy — owner-controlled, coerced, versioned", () => {
   beforeEach(async () => {
     await db.delete(settings).where(eq(settings.key, POLICY_KEY));
   });
