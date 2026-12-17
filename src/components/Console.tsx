@@ -8,7 +8,16 @@ import type { SecurityPolicy } from "@/lib/types";
 import type { AuditJson, TaskDetailJson } from "@/lib/view";
 
 type Props = {
-  provider: { name?: string; label: string; model: string; configured: boolean; destinationHost?: string | null };
+  provider: {
+    name?: string;
+    label: string;
+    model: string;
+    configured: boolean;
+    destinationHost?: string | null;
+    destinationPath?: string | null;
+    requestMethod?: string;
+    authHeaderName?: string | null;
+  };
   policy: SecurityPolicy;
   initialTask: TaskDetailJson | null;
   initialEvents: AuditJson[];
@@ -183,7 +192,9 @@ export default function Console({
               <dl className="mt-2 space-y-1 text-xs text-slate-200">
                 <div><dt className="inline text-slate-400">المزوّد: </dt><dd className="inline">{provider.label}</dd></div>
                 <div><dt className="inline text-slate-400">النموذج: </dt><dd className="inline">{provider.model}</dd></div>
-                <div><dt className="inline text-slate-400">الوجهة: </dt><dd className="inline" dir="ltr">{provider.destinationHost ?? "غير معروفة"}</dd></div>
+                <div><dt className="inline text-slate-400">المضيف: </dt><dd className="inline" dir="ltr">{provider.destinationHost ?? "غير معروفة"}</dd></div>
+                <div><dt className="inline text-slate-400">نقطة النهاية: </dt><dd className="inline" dir="ltr">{provider.requestMethod ?? "POST"} {provider.destinationPath ?? "غير معروفة"}</dd></div>
+                <div><dt className="inline text-slate-400">المصادقة: </dt><dd className="inline">سيُرسل مفتاح API في ترويسة <span dir="ltr">{provider.authHeaderName ?? "غير معروفة"}</span>؛ لن تُعرض قيمة المفتاح أو تُدرج في سجل التدقيق.</dd></div>
                 <div><dt className="inline text-slate-400">البيانات: </dt><dd className="inline">نص طلبك، تعليمات التخطيط، كتالوج الأدوات، وأسماء ملفات مساحة العمل. لا تُرسل محتويات الملفات.</dd></div>
               </dl>
               <p className="mt-2 text-[11px] text-amber-100/80">ستُستخدم الموافقة لهذه المهمة والوجهة المحددتين فقط، وستنتهي صلاحيتها سريعاً ولا يمكن إعادة استخدامها.</p>
