@@ -83,7 +83,7 @@ export default function Console({
       const response = await fetch("/api/command", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ command, useLlm: approveCloudModelForThisTask, approvedProvider: provider.name, approvedModel: provider.model, approvedHost: provider.destinationHost }),
+        body: JSON.stringify({ command, useLlm: approveCloudModelForThisTask, approvedProvider: provider.name, approvedModel: provider.model, approvedHost: provider.destinationHost, approvedPath: provider.destinationPath, approvedMethod: provider.requestMethod ?? "POST", approvedAuthHeaderName: provider.authHeaderName }),
       });
       const data = (await response.json()) as {
         ok: boolean;
