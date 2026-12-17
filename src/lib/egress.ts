@@ -1,6 +1,6 @@
 import { logEvent, logEventStrict } from "@/lib/audit";
 import { getPolicy } from "@/lib/policy";
-import { consumeExternalConsent } from "@/lib/external-consent";
+import { consumeExternalConsent, digestConsentContext } from "@/lib/external-consent";
 
 export type ExternalPurpose = "cloud_model" | "web_search";
 
