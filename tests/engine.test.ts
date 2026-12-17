@@ -65,7 +65,7 @@ describe("engine — gate decisions inside the task lifecycle", () => {
       .select()
       .from(auditEvents)
       .where(eq(auditEvents.event, "TASK_STATE_TRANSITION"));
-    const transition = events.find((event) => event.detail.taskId === task.id);
+    const transition = events.find((event) => (event.detail as Record<string, unknown>).taskId === task.id);
     expect(transition?.detail).toMatchObject({
       taskId: task.id,
       from: "pending",
