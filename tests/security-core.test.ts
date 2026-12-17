@@ -59,6 +59,15 @@ describe("gate — single decision point (G1)", () => {
     expect(evaluateGate(subject({ section: "internet", risk: "external" }), {}, policy).decision).toBe("require_approval");
   });
 
+  it("persistent memory writes always require owner approval even if the policy toggle is false", () => {
+    const policy = defaultPolicy();
+    policy.memory_write.enabled = true;
+    policy.memory_write.approval_required = false;
+    expect(evaluateGate(subject({ section: "memory_write", risk: "sensitive" }), {}, policy).decision).toBe("require_approval");
+    policy.memory_write.enabled = false;
+    expect(evaluateGate(subject({ section: "memory_write", risk: "sensitive" }), {}, policy).decision).toBe("deny");
+  });
+
   it("enabled without approval → allow", () => {
     expect(evaluateGate(subject({ section: "report_write" }), {}, defaultPolicy()).decision).toBe("allow");
   });
@@ -245,6 +254,7 @@ describe("policy — owner-controlled, coerced, versioned", () => {
     expect(policy.cloud_model.enabled).toBe(false);
     expect(policy.command_exec.enabled).toBe(false);
     expect(policy.cloud_model.approval_required).toBe(true);
+    expect(policy.memory_write.approval_required).toBe(true);
     expect(policy.background_exec.enabled).toBe(false);
     expect(policy.local_read.approval_required).toBe(true);
     expect(policy.project_inspect).toMatchObject({ enabled: true, approval_required: true });
