@@ -143,7 +143,7 @@ async function callProvider(provider: ProviderRuntime, system: string, user: str
         contents: [{ role: "user", parts: [{ text: user }] }],
         generationConfig: { temperature: 0.2, responseMimeType: "application/json" },
       }),
-    }, { purpose: "cloud_model", provider: provider.name, model: provider.model, policy, ownerApproved: true, timeoutMs: 30_000 });
+    }, { purpose: "cloud_model", provider: provider.name, model: provider.model, ownerApproved: true, timeoutMs: 30_000 });
     if (!response.ok) throw new Error(`Gemini HTTP ${response.status}`);
     const data = (await response.json()) as {
       candidates?: { content?: { parts?: { text?: string }[] } }[];
