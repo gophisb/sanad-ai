@@ -167,7 +167,7 @@ describe("outbound gateway — fail closed", () => {
       cloud_model: { enabled: true, approval_required: true, provider: "openai" },
     });
     const url = "https://api.openai.com/v1/chat/completions";
-    const init: RequestInit = {};
+    const init: RequestInit = { method: "POST" };
     await expect(
       externalFetch(url, init, {
         purpose: "cloud_model",
@@ -223,7 +223,37 @@ describe("outbound gateway — fail closed", () => {
       model: "gpt-4o-mini",
       consentToken,
       requestDigest,
-    })).rejects.toThrow("مضيف الوجهة لا يطابق المزوّد المحدد");
+    })).rejects.toThrow("مضيف أو مسار أو طريقة الطلب لا تطابق واجهة المزوّد المعتمدة");
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it("rejects a non-API path even when the provider host is valid", async () => {
+    await updatePolicy({
+      internet: { enabled: true, approval_required: true },
+      cloud_model: { enabled: true, approval_required: true, provider: "openai" },
+    });
+    const url = "https://api.openai.com/v1/keys";
+    const init: RequestInit = { method: "POST", headers: { authorization: "Bearer test-key" }, body: "{}" };
+    const requestDigest = externalRequestDigest(url, init, {
+      purpose: "cloud_model",
+      provider: "openai",
+      model: "gpt-4o-mini",
+    });
+    const consentToken = await issueExternalConsent({
+      purpose: "cloud_model",
+      provider: "openai",
+      model: "gpt-4o-mini",
+      host: "api.openai.com",
+      requestDigest,
+    });
+    globalThis.fetch = vi.fn();
+    await expect(externalFetch(url, init, {
+      purpose: "cloud_model",
+      provider: "openai",
+      model: "gpt-4o-mini",
+      consentToken,
+      requestDigest,
+    })).rejects.toThrow("مضيف أو مسار أو طريقة الطلب لا تطابق واجهة المزوّد المعتمدة");
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
