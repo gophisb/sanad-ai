@@ -1,5 +1,6 @@
 import { logEvent, logEventStrict } from "@/lib/audit";
 import { getPolicy } from "@/lib/policy";
+import { consumeExternalConsent } from "@/lib/external-consent";
 
 export type ExternalPurpose = "cloud_model" | "web_search";
 
@@ -70,11 +71,11 @@ export async function externalFetch(
     purpose: ExternalPurpose;
     provider: string;
     model?: string;
-    ownerApproved: boolean;
+    consentToken: string;
+    requestDigest: string;
     timeoutMs?: number;
   },
 ): Promise<Response> {
-  if (options.ownerApproved !== true) throw new Error("موافقة المالك الصريحة مطلوبة قبل الاتصال الخارجي.");
   const policy = await getPolicy();
   if (policy.internet.enabled !== true) throw new Error("الاتصال الخارجي محظور: الإنترنت معطّل في السياسة.");
   const section = options.purpose === "cloud_model" ? policy.cloud_model : policy.internet;
@@ -91,6 +92,14 @@ export async function externalFetch(
     throw new Error("الطلب المرسل إلى المزود يتجاوز الحد المسموح.");
   }
 
+  await consumeExternalConsent(options.consentToken, {
+    purpose: options.purpose,
+    provider: options.provider,
+    model: options.model,
+    host: url.host,
+    requestDigest: options.requestDigest,
+  });
+
   const detail = {
     purpose: options.purpose,
     provider: options.provider,
@@ -101,7 +110,7 @@ export async function externalFetch(
     includesApiKeyInHeader: true,
     apiKeyLogged: false,
   };
-  await logEventStrict("EXTERNAL_CONNECTION_APPROVED", {
+  await logEventStrict("EXTERNAL_CONNECTION_STARTED", {
     actor: "owner",
     severity: "notice",
     detail,
