@@ -312,7 +312,7 @@ export function buildLocalPlan(command: string): Plan {
     steps.push({
       title: "بحث في الإنترنت",
       description: destination
-        ? `ستُرسل عبارة البحث «${query || command}» إلى ${destination.label} (${destination.host)؛ لن يُرسل محتوى ملفات مساحة العمل.`
+        ? `ستُرسل عبارة البحث «${query || command}» إلى ${destination.label} (${destination.host})؛ لن يُرسل محتوى ملفات مساحة العمل.`
         : "لا يوجد مزوّد بحث مهيأ؛ لن يحدث اتصال خارجي حتى تهيئة مزوّد وتفعيل الإنترنت.",
       tool: "web.search",
       input: { query: query.length > 0 ? query : command, limit: 5 },
