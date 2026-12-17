@@ -48,7 +48,7 @@ async function runSearch(provider: ProviderConfig, query: string, limit: number)
     const response = await externalFetch(url, {
       headers: { accept: "application/json", "x-subscription-token": provider.key },
       signal,
-    }, { purpose: "web_search", provider: provider.name, policy, ownerApproved: true, timeoutMs: 20_000 });
+    }, { purpose: "web_search", provider: provider.name, ownerApproved: true, timeoutMs: 20_000 });
     if (!response.ok) throw new Error(`Brave HTTP ${response.status}`);
     const data = (await response.json()) as {
       web?: { results?: { title?: string; url?: string; description?: string }[] };
@@ -68,7 +68,7 @@ async function runSearch(provider: ProviderConfig, query: string, limit: number)
     },
     body: JSON.stringify({ q: query, num: limit }),
     signal,
-  }, { purpose: "web_search", provider: provider.name, policy: ctx.policy, ownerApproved: true, timeoutMs: 20_000 });
+  }, { purpose: "web_search", provider: provider.name, ownerApproved: true, timeoutMs: 20_000 });
   if (!response.ok) throw new Error(`Serper HTTP ${response.status}`);
   const data = (await response.json()) as {
     organic?: { title?: string; link?: string; snippet?: string }[];
