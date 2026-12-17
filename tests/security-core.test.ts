@@ -250,6 +250,45 @@ describe("outbound gateway — fail closed", () => {
       }),
     ).rejects.toThrow("بصمة الطلب الفعلي لا تطابق الموافقة");
   });
+}  it("enforces the gateway timeout even when the caller supplies its own signal", async () => {
+    await updatePolicy({
+      internet: { enabled: true, approval_required: true },
+      cloud_model: { enabled: true, approval_required: true, provider: "openai" },
+    });
+    const url = "https://api.openai.com/v1/chat/completions";
+    const init: RequestInit = { method: "POST", body: "{}" };
+    const requestDigest = externalRequestDigest(url, init, {
+      purpose: "cloud_model",
+      provider: "openai",
+      model: "gpt-4o-mini",
+    });
+    const consentToken = await issueExternalConsent({
+      purpose: "cloud_model",
+      provider: "openai",
+      model: "gpt-4o-mini",
+      host: "api.openai.com",
+      requestDigest,
+    });
+    const caller = new AbortController();
+    globalThis.fetch = vi.fn((_input, requestInit) => new Promise<Response>((_resolve, reject) => {
+      const signal = requestInit?.signal as AbortSignal;
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      if (signal.aborted) reject(signal.reason);
+    }));
+
+    await expect(externalFetch(url, { ...init, signal: caller.signal }, {
+      purpose: "cloud_model",
+      provider: "openai",
+      model: "gpt-4o-mini",
+      consentToken,
+      requestDigest,
+      timeoutMs: 15,
+    })).rejects.toThrow();
+    expect(caller.signal.aborted).toBe(false);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    const effectiveSignal = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls[0][1].signal as AbortSignal;
+    expect(effectiveSignal.aborted).toBe(true);
+  });
 });
 
 describe("policy — owner-controlled, coerced, versioned", () => {
