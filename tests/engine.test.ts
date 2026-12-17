@@ -85,6 +85,19 @@ describe("engine — gate decisions inside the task lifecycle", () => {
     expect(approved.task?.task.status).toBe("done");
     expect(statuses(approved.task)).toEqual(["memory.save:done"]);
     expect(await memoriesOf(task.id)).toHaveLength(1);
+
+    const verificationEvents = await db
+      .select()
+      .from(auditEvents)
+      .where(eq(auditEvents.event, "TOOL_VERIFICATION_COMPLETED"));
+    const verified = verificationEvents.find(
+      (event) => (event.detail as Record<string, unknown>).taskId === task.id,
+    );
+    expect(verified?.detail).toMatchObject({
+      taskId: task.id,
+      tool: "memory.save",
+      ok: true,
+    });
   });
 
   it("require_approval: execution stops at the sensitive step", async () => {
