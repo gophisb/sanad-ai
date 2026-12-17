@@ -58,9 +58,9 @@ export const memorySave: ToolSpec = {
 export const memoryRecall: ToolSpec = {
   name: "memory.recall",
   title: "استرجاع من الذاكرة",
-  description: "يبحث في الذاكرة طويلة الأمد ويعرض المطاقات الأكثر صلة.",
-  risk: "safe",
-  section: "none",
+  description: "يسترجع عناصر الذاكرة طويلة الأمد وفق سياسة قراءة مستقلة وموافقة المالك عند الحاجة.",
+  risk: "sensitive",
+  section: "memory_read",
   inputs: ["query", "limit"],
   async run(input) {
     const query = asString(input.query).trim();
