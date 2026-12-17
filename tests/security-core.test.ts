@@ -68,6 +68,15 @@ describe("gate — single decision point (G1)", () => {
     expect(evaluateGate(subject({ section: "memory_write", risk: "sensitive" }), {}, policy).decision).toBe("deny");
   });
 
+  it("memory reads use an independent owner-controlled policy section", () => {
+    const policy = defaultPolicy();
+    expect(evaluateGate(subject({ section: "memory_read", risk: "sensitive" }), {}, policy).decision).toBe("require_approval");
+    policy.memory_read.approval_required = false;
+    expect(evaluateGate(subject({ section: "memory_read", risk: "sensitive" }), {}, policy).decision).toBe("allow");
+    policy.memory_read.enabled = false;
+    expect(evaluateGate(subject({ section: "memory_read", risk: "sensitive" }), {}, policy).decision).toBe("deny");
+  });
+
   it("enabled without approval → allow", () => {
     expect(evaluateGate(subject({ section: "report_write" }), {}, defaultPolicy()).decision).toBe("allow");
   });
