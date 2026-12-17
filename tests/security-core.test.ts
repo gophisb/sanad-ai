@@ -250,7 +250,8 @@ describe("outbound gateway — fail closed", () => {
       }),
     ).rejects.toThrow("بصمة الطلب الفعلي لا تطابق الموافقة");
   });
-}  it("enforces the gateway timeout even when the caller supplies its own signal", async () => {
+
+  it("enforces the gateway timeout even when the caller supplies its own signal", async () => {
     await updatePolicy({
       internet: { enabled: true, approval_required: true },
       cloud_model: { enabled: true, approval_required: true, provider: "openai" },
