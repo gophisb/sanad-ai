@@ -12,6 +12,9 @@ export type ProviderInfo = {
   model: string;
   configured: boolean;
   destinationHost?: string | null;
+  destinationPath?: string | null;
+  requestMethod?: string;
+  authHeaderName?: string | null;
 };
 
 type ProviderRuntime = ProviderInfo & { key: string; baseUrl: string };
@@ -62,6 +65,13 @@ function candidates(): ProviderRuntime[] {
   return base.map((provider) => ({ ...provider, configured: provider.key.trim().length > 0 }));
 }
 
+function providerAuthHeader(name: ProviderName): string | null {
+  if (name === "anthropic") return "x-api-key";
+  if (name === "gemini") return "x-goog-api-key";
+  if (name === "openai" || name === "openrouter" || name === "groq") return "authorization";
+  return null;
+}
+
 /** Resolve the active provider without ever exposing the key. */
 export function resolveProvider(preferred = "auto"): ProviderRuntime | null {
   const list = candidates();
@@ -77,8 +87,30 @@ export function providerInfo(preferred = "auto"): ProviderInfo {
   const active = resolveProvider(preferred);
   if (active) {
     let destinationHost: string | null = null;
-    try { destinationHost = new URL(active.baseUrl).host; } catch { destinationHost = "invalid URL"; }
-    return { name: active.name, label: active.label, model: active.model, configured: true, destinationHost };
+    let destinationPath: string | null = null;
+    try {
+      const suffix = active.name === "anthropic"
+        ? "/messages"
+        : active.name === "gemini"
+          ? `/models/${active.model}:generateContent`
+          : "/chat/completions";
+      const endpoint = new URL(`${active.baseUrl}${suffix}`);
+      destinationHost = endpoint.host;
+      destinationPath = endpoint.pathname;
+    } catch {
+      destinationHost = "invalid URL";
+      destinationPath = null;
+    }
+    return {
+      name: active.name,
+      label: active.label,
+      model: active.model,
+      configured: true,
+      destinationHost,
+      destinationPath,
+      requestMethod: "POST",
+      authHeaderName: providerAuthHeader(active.name),
+    };
   }
   return {
     name: "none",
@@ -199,6 +231,9 @@ export function cloudModelRequestInfo(command: string, provider: ProviderRuntime
     includesToolCatalog: true,
     includesWorkspaceFileNames: true,
     includesFileContents: false,
+    method: prepared.init.method ?? "GET",
+    path: new URL(prepared.url).pathname,
+    authHeaderName: providerAuthHeader(provider.name),
   };
 }
 
