@@ -64,7 +64,7 @@ describe("engine — gate decisions inside the task lifecycle", () => {
     expect(await memoriesOf(task.id)).toHaveLength(0);
 
     const approved = await decideApproval(task.id, waiting!.steps[0].id, "granted");
-    expect(approved.task?.status).toBe("done");
+    expect(approved.task?.task.status).toBe("done");
     expect(statuses(approved.task)).toEqual(["memory.save:done"]);
     expect(await memoriesOf(task.id)).toHaveLength(1);
   });
