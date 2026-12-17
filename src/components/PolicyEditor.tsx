@@ -40,7 +40,7 @@ const SECTIONS: { key: SectionKey; label: string; hint: string; dirsLabel?: stri
   { key: "memory_write", label: "الكتابة في الذاكرة", hint: "حفظ معلومات يوافق عليها المالك" },
   { key: "internet", label: "الإنترنت", hint: "أي اتصال خارجي — معطّل افتراضياً" },
   { key: "command_exec", label: "تنفيذ أوامر النظام", hint: "غير مُنفَّذ في هذه النسخة؛ يبقى معطّلاً" },
-  { key: "cloud_model", label: "النموذج اللغوي الخارجي", hint: "إرسال نص الطلب إلى مزوّد النموذج" },
+  { key: "cloud_model", label: "النموذج اللغوي الخارجي", hint: "يتطلب تفعيل الإنترنت أيضاً، وموافقة مستقلة لكل مهمة مع عرض وجهة الإرسال." },
 ];
 
 const DIR_KEYS: DirKey[] = ["local_read", "file_write", "project_inspect"];
