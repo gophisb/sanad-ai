@@ -76,7 +76,9 @@ export function providerInfo(preferred = "auto"): ProviderInfo {
   const list = candidates();
   const active = resolveProvider(preferred);
   if (active) {
-    return { name: active.name, label: active.label, model: active.model, configured: true, destinationHost: new URL(active.baseUrl).host };
+    let destinationHost: string | null = null;
+    try { destinationHost = new URL(active.baseUrl).host; } catch { destinationHost = "invalid URL"; }
+    return { name: active.name, label: active.label, model: active.model, configured: true, destinationHost };
   }
   return {
     name: "none",
