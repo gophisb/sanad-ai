@@ -1,5 +1,6 @@
 import { asNumber, asString, type ToolSpec } from "@/lib/types";
 import { externalFetch } from "@/lib/egress";
+import { digestConsentContext } from "@/lib/external-consent";
 
 type SearchHit = { title: string; url: string; snippet: string };
 
@@ -30,7 +31,15 @@ export function installedSearchDestination(): { label: string; host: string } | 
   return { label: provider.label, host: hosts[provider.name] };
 }
 
-async function runSearch(provider: ProviderConfig, query: string, limit: number): Promise<SearchHit[]> {
+export function installedSearchConsentInfo(): { name: string; label: string; host: string } | null {
+  const provider = configuredProvider();
+  if (!provider) return null;
+  const destination = installedSearchDestination();
+  if (!destination) return null;
+  return { name: provider.name, label: destination.label, host: destination.host };
+}
+
+async function runSearch(provider: ProviderConfig, query: string, limit: number, consentToken: string): Promise<SearchHit[]> {
   const signal = AbortSignal.timeout(20_000);
 
   if (provider.name === "tavily") {
@@ -42,7 +51,7 @@ async function runSearch(provider: ProviderConfig, query: string, limit: number)
       },
       body: JSON.stringify({ query, max_results: limit, search_depth: "basic" }),
       signal,
-    }, { purpose: "web_search", provider: provider.name, ownerApproved: true, timeoutMs: 20_000 });
+    }, { purpose: "web_search", provider: provider.name, consentToken, requestDigest: digestConsentContext(query), timeoutMs: 20_000 });
     if (!response.ok) throw new Error(`Tavily HTTP ${response.status}`);
     const data = (await response.json()) as { results?: { title?: string; url?: string; content?: string }[] };
     return (data.results ?? []).map((item) => ({
@@ -59,7 +68,7 @@ async function runSearch(provider: ProviderConfig, query: string, limit: number)
     const response = await externalFetch(url, {
       headers: { accept: "application/json", "x-subscription-token": provider.key },
       signal,
-    }, { purpose: "web_search", provider: provider.name, ownerApproved: true, timeoutMs: 20_000 });
+    }, { purpose: "web_search", provider: provider.name, consentToken, requestDigest: digestConsentContext(query), timeoutMs: 20_000 });
     if (!response.ok) throw new Error(`Brave HTTP ${response.status}`);
     const data = (await response.json()) as {
       web?: { results?: { title?: string; url?: string; description?: string }[] };
@@ -79,7 +88,7 @@ async function runSearch(provider: ProviderConfig, query: string, limit: number)
     },
     body: JSON.stringify({ q: query, num: limit }),
     signal,
-  }, { purpose: "web_search", provider: provider.name, ownerApproved: true, timeoutMs: 20_000 });
+  }, { purpose: "web_search", provider: provider.name, consentToken, requestDigest: digestConsentContext(query), timeoutMs: 20_000 });
   if (!response.ok) throw new Error(`Serper HTTP ${response.status}`);
   const data = (await response.json()) as {
     organic?: { title?: string; link?: string; snippet?: string }[];
@@ -122,7 +131,8 @@ export const webSearch: ToolSpec = {
     }
     const limit = Math.min(Math.max(asNumber(input.limit, 5), 1), 10);
     try {
-      const hits = await runSearch(provider, query, limit);
+      if (!ctx.externalConsentToken) throw new Error("موافقة البحث الخارجية غير موجودة.");
+      const hits = await runSearch(provider, query, limit, ctx.externalConsentToken);
       if (hits.length === 0) {
         return { ok: true, summary: `لم تُوجد نتائج لـ «${query}».`, data: { query, hits: [], markdown: "لا نتائج." } };
       }
