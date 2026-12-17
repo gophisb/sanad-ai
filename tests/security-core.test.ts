@@ -8,7 +8,7 @@ import { auditEvents, settings } from "@/db/schema";
 import { logEvent } from "@/lib/audit";
 import { auditGuardActive } from "@/lib/dbguard";
 import { evaluateGate, type GateSubject } from "@/lib/gate";
-import { externalFetch } from "@/lib/egress";
+import { externalFetch, externalRequestDigest } from "@/lib/egress";
 import { digestConsentContext, issueExternalConsent } from "@/lib/external-consent";
 import {
   PROJECT_ROOT,
@@ -129,12 +129,14 @@ describe("outbound gateway — fail closed", () => {
       internet: { enabled: true, approval_required: true },
       cloud_model: { enabled: true, approval_required: true, provider: "openai" },
     });
+    const url = "https://api.openai.com/v1/chat/completions";
+    const init: RequestInit = {};
     await expect(
-      externalFetch("https://api.openai.com/v1/chat/completions", {}, {
+      externalFetch(url, init, {
         purpose: "cloud_model",
         provider: "openai",
         consentToken: "",
-        requestDigest: digestConsentContext("test command"),
+        requestDigest: externalRequestDigest(url, init, { purpose: "cloud_model", provider: "openai" }),
       }),
     ).rejects.toThrow("موافقة اتصال خارجية");
   });
@@ -159,7 +161,9 @@ describe("outbound gateway — fail closed", () => {
       internet: { enabled: true, approval_required: true },
       cloud_model: { enabled: true, approval_required: true, provider: "openai" },
     });
-    const requestDigest = digestConsentContext("approved command");
+    const url = "https://api.openai.com/v1/chat/completions";
+    const init: RequestInit = { method: "POST", headers: { "content-type": "application/json" }, body: "{}" };
+    const requestDigest = externalRequestDigest(url, init, { purpose: "cloud_model", provider: "openai", model: "gpt-4o-mini" });
     const consentToken = await issueExternalConsent({
       purpose: "cloud_model",
       provider: "openai",
@@ -175,11 +179,11 @@ describe("outbound gateway — fail closed", () => {
       consentToken,
       requestDigest,
     };
-    const first = await externalFetch("https://api.openai.com/v1/chat/completions", { method: "POST", body: "{}" }, options);
+    const first = await externalFetch(url, init, options);
     expect(first.status).toBe(200);
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
     await expect(
-      externalFetch("https://api.openai.com/v1/chat/completions", { method: "POST", body: "{}" }, options),
+      externalFetch(url, init, options),
     ).rejects.toThrow("استُخدمت سابقاً");
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
   });
@@ -189,22 +193,25 @@ describe("outbound gateway — fail closed", () => {
       internet: { enabled: true, approval_required: true },
       cloud_model: { enabled: true, approval_required: true, provider: "openai" },
     });
+    const url = "https://api.openai.com/v1/chat/completions";
+    const approvedInit: RequestInit = { method: "POST", body: "{\\"approved\\":true}" };
+    const requestDigest = externalRequestDigest(url, approvedInit, { purpose: "cloud_model", provider: "openai", model: "gpt-4o-mini" });
     const consentToken = await issueExternalConsent({
       purpose: "cloud_model",
       provider: "openai",
       model: "gpt-4o-mini",
       host: "api.openai.com",
-      requestDigest: digestConsentContext("approved command"),
+      requestDigest,
     });
     await expect(
-      externalFetch("https://api.openai.com/v1/chat/completions", {}, {
+      externalFetch(url, { method: "POST", body: "{\\"approved\\":false}" }, {
         purpose: "cloud_model",
         provider: "openai",
         model: "gpt-4o-mini",
         consentToken,
-        requestDigest: digestConsentContext("different command"),
+        requestDigest,
       }),
-    ).rejects.toThrow("لا تطابق الوجهة أو البيانات");
+    ).rejects.toThrow("بصمة الطلب الفعلي لا تطابق الموافقة");
   });
 });
 
