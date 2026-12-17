@@ -1,5 +1,6 @@
 import { firstLine, mentions, normalizeArabic, slugify } from "@/lib/arabic";
 import { logEvent, logEventStrict } from "@/lib/audit";
+import { digestConsentContext } from "@/lib/external-consent";
 import { providerInfo, planWithProvider, resolveProvider } from "@/lib/llm";
 import { listWorkspaceFiles, type FileEntry } from "@/lib/paths";
 import { installedSearchDestination } from "@/lib/tools/web";
@@ -447,7 +448,7 @@ export function buildLocalPlan(command: string): Plan {
 
 export async function planTask(
   command: string,
-  options: { useLlm?: boolean } = {},
+  options: { useLlm?: boolean; externalConsentToken?: string } = {},
 ): Promise<{ plan: Plan; note?: string }> {
   const policy = await getPolicy();
 
@@ -487,7 +488,8 @@ export async function planTask(
           includesFileContents: false,
         },
       });
-      const plan = await planWithProvider(provider, command);
+      if (!options.externalConsentToken) throw new Error("موافقة النموذج الخارجي غير موجودة.");
+      const plan = await planWithProvider(provider, command, options.externalConsentToken, digestConsentContext(command.trim()));
       if (!plan) throw new Error("plan rejected by validator");
       await logEvent("CLOUD_MODEL_PLAN_ACCEPTED", {
         severity: "notice",
