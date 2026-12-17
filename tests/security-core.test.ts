@@ -140,6 +140,10 @@ describe("outbound gateway — fail closed", () => {
   });
 
   it("refuses all external requests while internet policy is disabled", async () => {
+    await updatePolicy({
+      internet: { enabled: false, approval_required: true },
+      cloud_model: { enabled: false, approval_required: true, provider: "openai" },
+    });
     await expect(
       externalFetch("https://api.openai.com/v1/chat/completions", {}, {
         purpose: "cloud_model",
