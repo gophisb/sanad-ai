@@ -1,5 +1,7 @@
+import crypto from "node:crypto";
 import { db } from "@/db";
 import { documents } from "@/db/schema";
+import { eq } from "drizzle-orm";
 import { asString, type ToolSpec } from "@/lib/types";
 
 function nowLabel(): string {
@@ -62,7 +64,13 @@ export const reportCreate: ToolSpec = {
       return {
         ok: true,
         summary: `تم إنشاء التقرير «${title}» وحفظه (${content.split("\n").length} سطر).`,
-        data: { documentId: row?.id ?? null, title, markdown: content, chars: content.length },
+        data: {
+          documentId: row?.id ?? null,
+          title,
+          markdown: content,
+          chars: content.length,
+          contentHash: crypto.createHash("sha256").update(content, "utf8").digest("hex"),
+        },
       };
     } catch (error) {
       return {
@@ -71,5 +79,23 @@ export const reportCreate: ToolSpec = {
         error: error instanceof Error ? error.message : "insert failed",
       };
     }
+  },
+  requiresVerification: true,
+  async verify(_input, ctx, result) {
+    const data = result.data ?? {};
+    const documentId = typeof data.documentId === "number" ? data.documentId : 0;
+    const expectedHash = typeof data.contentHash === "string" ? data.contentHash : "";
+    if (documentId <= 0 || !expectedHash) {
+      return { ok: false, summary: "نتيجة التقرير لا تحتوي المعرف وبصمة المحتوى." };
+    }
+    const [row] = await db.select().from(documents).where(eq(documents.id, documentId)).limit(1);
+    if (!row) return { ok: false, summary: "التقرير غير موجود في قاعدة البيانات بعد إنشائه." };
+    const actualHash = crypto.createHash("sha256").update(row.content, "utf8").digest("hex");
+    const valid = row.taskId === ctx.taskId && actualHash === expectedHash;
+    return {
+      ok: valid,
+      summary: valid ? "تم التحقق من حفظ التقرير وربطه بالمهمة ومطابقة محتواه." : "التقرير المحفوظ لا يطابق المهمة أو بصمة المحتوى.",
+      evidence: { documentId, taskId: row.taskId, expectedHash, actualHash },
+    };
   },
 };
