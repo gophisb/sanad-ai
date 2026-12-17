@@ -159,7 +159,7 @@ export default function Console({
             </label>
             <button
               type="button"
-              onClick={submit}
+              onClick={() => submit()}
               disabled={busy}
               className="rounded-xl bg-gradient-to-l from-emerald-400 to-cyan-400 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:brightness-110 disabled:opacity-60"
             >
