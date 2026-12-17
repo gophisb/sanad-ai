@@ -1,6 +1,8 @@
 import { asRecord, asString, type Plan, type PlannedStep } from "@/lib/types";
 import { TOOLS, catalogForPrompt } from "@/lib/tools";
 import { listWorkspaceFiles } from "@/lib/paths";
+import { externalFetch } from "@/lib/egress";
+import type { SecurityPolicy } from "@/lib/types";
 
 export type ProviderName = "openai" | "openrouter" | "groq" | "anthropic" | "gemini" | "none";
 
@@ -9,6 +11,7 @@ export type ProviderInfo = {
   label: string;
   model: string;
   configured: boolean;
+  destinationHost: string | null;
 };
 
 type ProviderRuntime = ProviderInfo & { key: string; baseUrl: string };
@@ -73,13 +76,14 @@ export function providerInfo(preferred = "auto"): ProviderInfo {
   const list = candidates();
   const active = resolveProvider(preferred);
   if (active) {
-    return { name: active.name, label: active.label, model: active.model, configured: true };
+    return { name: active.name, label: active.label, model: active.model, configured: true, destinationHost: new URL(active.baseUrl).host };
   }
   return {
     name: "none",
     label: "غير مهيأ",
     model: list[0].model,
     configured: false,
+    destinationHost: null,
   };
 }
 
@@ -107,11 +111,10 @@ function userPrompt(command: string): string {
   ].join("\n");
 }
 
-async function callProvider(provider: ProviderRuntime, system: string, user: string): Promise<string> {
-  const signal = AbortSignal.timeout(30_000);
+async function callProvider(provider: ProviderRuntime, system: string, user: string, policy: SecurityPolicy): Promise<string> {
 
   if (provider.name === "anthropic") {
-    const response = await fetch(`${provider.baseUrl}/messages`, {
+    const response = await externalFetch(`${provider.baseUrl}/messages`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -124,8 +127,7 @@ async function callProvider(provider: ProviderRuntime, system: string, user: str
         system,
         messages: [{ role: "user", content: user }],
       }),
-      signal,
-    });
+    }, { purpose: "cloud_model", provider: provider.name, model: provider.model, policy, ownerApproved: true, timeoutMs: 30_000 });
     if (!response.ok) throw new Error(`Anthropic HTTP ${response.status}`);
     const data = (await response.json()) as { content?: { text?: string }[] };
     return (data.content ?? []).map((part) => part.text ?? "").join("\n");
@@ -133,7 +135,7 @@ async function callProvider(provider: ProviderRuntime, system: string, user: str
 
   if (provider.name === "gemini") {
     const url = `${provider.baseUrl}/models/${provider.model}:generateContent`;
-    const response = await fetch(url, {
+    const response = await externalFetch(url, {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": provider.key },
       body: JSON.stringify({
@@ -141,8 +143,7 @@ async function callProvider(provider: ProviderRuntime, system: string, user: str
         contents: [{ role: "user", parts: [{ text: user }] }],
         generationConfig: { temperature: 0.2, responseMimeType: "application/json" },
       }),
-      signal,
-    });
+    }, { purpose: "cloud_model", provider: provider.name, model: provider.model, policy, ownerApproved: true, timeoutMs: 30_000 });
     if (!response.ok) throw new Error(`Gemini HTTP ${response.status}`);
     const data = (await response.json()) as {
       candidates?: { content?: { parts?: { text?: string }[] } }[];
@@ -150,7 +151,7 @@ async function callProvider(provider: ProviderRuntime, system: string, user: str
     return (data.candidates?.[0]?.content?.parts ?? []).map((part) => part.text ?? "").join("\n");
   }
 
-  const response = await fetch(`${provider.baseUrl}/chat/completions`, {
+  const response = await externalFetch(`${provider.baseUrl}/chat/completions`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -165,8 +166,7 @@ async function callProvider(provider: ProviderRuntime, system: string, user: str
         { role: "user", content: user },
       ],
     }),
-    signal,
-  });
+  }, { purpose: "cloud_model", provider: provider.name, model: provider.model, policy, ownerApproved: true, timeoutMs: 30_000 });
   if (!response.ok) throw new Error(`${provider.label} HTTP ${response.status}`);
   const data = (await response.json()) as {
     choices?: { message?: { content?: string } }[];
@@ -218,8 +218,9 @@ export function validatePlan(raw: unknown, plannerLabel: string, fallbackTitle: 
 export async function planWithProvider(
   provider: ProviderRuntime,
   command: string,
+  policy: SecurityPolicy,
 ): Promise<Plan | null> {
-  const text = await callProvider(provider, SYSTEM_PROMPT, userPrompt(command));
+  const text = await callProvider(provider, SYSTEM_PROMPT, userPrompt(command), policy);
   const parsed = extractJson(text);
   return validatePlan(parsed, provider.name, command.slice(0, 60));
 }
