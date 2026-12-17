@@ -4,6 +4,7 @@ import { memories } from "@/db/schema";
 import { desc, eq } from "drizzle-orm";
 import { logEvent, logEventStrict } from "@/lib/audit";
 import { asString, asStringArray } from "@/lib/types";
+import { getPolicy } from "@/lib/policy";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,17 @@ export async function POST(request: Request) {
     body = {};
   }
   const action = asString(body.action, "save");
+
+  // Deletion remains available for owner privacy even when memory writes are disabled.
+  if (action !== "delete") {
+    const policy = await getPolicy();
+    if (!policy.memory_write.enabled) {
+      return Response.json(
+        { ok: false, error: "الكتابة في الذاكرة معطّلة في السياسة الأمنية." },
+        { status: 403 },
+      );
+    }
+  }
 
   if (action === "delete") {
     const id = Number(body.id);
