@@ -31,6 +31,7 @@ export default function Console({
 }: Props) {
   const [command, setCommand] = useState("");
   const [useLlm, setUseLlm] = useState(false);
+  const [pendingExternalApproval, setPendingExternalApproval] = useState(false);
   const [task, setTask] = useState<TaskDetailJson | null>(initialTask);
   const [events, setEvents] = useState<AuditJson[]>(initialEvents);
   const [busy, setBusy] = useState(false);
@@ -46,12 +47,17 @@ export default function Console({
     }
   }, []);
 
-  async function submit() {
+  async function submit(confirmedExternal = false) {
     if (command.trim().length < 3) {
       setError("اكتب طلباً واضحاً أولاً.");
       return;
     }
-    const approveCloudModelForThisTask = useLlm;
+    if (useLlm && !confirmedExternal) {
+      setPendingExternalApproval(true);
+      return;
+    }
+    const approveCloudModelForThisTask = useLlm && confirmedExternal;
+    setPendingExternalApproval(false);
     setUseLlm(false); // consent is one-shot; never carry it into the next task
     setBusy(true);
     setError(null);
@@ -134,7 +140,7 @@ export default function Console({
               <input
                 type="checkbox"
                 checked={useLlm}
-                onChange={(event) => setUseLlm(event.target.checked)}
+                onChange={(event) => { setUseLlm(event.target.checked); setPendingExternalApproval(false); }}
                 disabled={!provider.configured || !policy.internet.enabled || !policy.cloud_model.enabled}
                 className="mt-0.5 h-4 w-4 accent-emerald-500"
               />
@@ -147,7 +153,7 @@ export default function Console({
                       ? "الاتصال الخارجي محظور: فعّل الإنترنت أولاً من السياسة الأمنية."
                       : !policy.cloud_model.enabled
                         ? "النموذج الخارجي معطّل في السياسة الأمنية."
-                        : `الوجهة: ${provider.destinationHost ?? "غير معروفة"} · المزوّد: ${provider.label} (${provider.model}). سيُرسل نص الطلب وكتالوج الأدوات وأسماء ملفات مساحة العمل، دون محتوى الملفات. بتحديد هذا الخيار فأنت توافق على هذا الإرسال لهذه المهمة فقط.`}
+                        : `الوجهة: ${provider.destinationHost ?? "غير معروفة"} · المزوّد: ${provider.label} (${provider.model}). سيُرسل نص الطلب وكتالوج الأدوات وأسماء ملفات مساحة العمل، دون محتوى الملفات. بعد المتابعة ستراجع تفاصيل الإرسال وتؤكد موافقتك في خطوة منفصلة.`}
                 </span>
               </span>
             </label>
@@ -157,9 +163,26 @@ export default function Console({
               disabled={busy}
               className="rounded-xl bg-gradient-to-l from-emerald-400 to-cyan-400 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:brightness-110 disabled:opacity-60"
             >
-              {busy ? "جارٍ التخطيط والتنفيذ…" : "أرسل الطلب"}
+              {busy ? "جارٍ التخطيط والتنفيذ…" : useLlm ? "مراجعة الاتصال الخارجي" : "أرسل الطلب"}
             </button>
           </div>
+
+          {pendingExternalApproval && (
+            <div className="mt-4 rounded-2xl border border-amber-300/30 bg-amber-400/5 p-4">
+              <h3 className="text-sm font-bold text-amber-100">تأكيد اتصال خارجي لمرة واحدة</h3>
+              <dl className="mt-2 space-y-1 text-xs text-slate-200">
+                <div><dt className="inline text-slate-400">المزوّد: </dt><dd className="inline">{provider.label}</dd></div>
+                <div><dt className="inline text-slate-400">النموذج: </dt><dd className="inline">{provider.model}</dd></div>
+                <div><dt className="inline text-slate-400">الوجهة: </dt><dd className="inline" dir="ltr">{provider.destinationHost ?? "غير معروفة"}</dd></div>
+                <div><dt className="inline text-slate-400">البيانات: </dt><dd className="inline">نص طلبك، كتالوج الأدوات، وأسماء ملفات مساحة العمل. لا تُرسل محتويات الملفات.</dd></div>
+              </dl>
+              <p className="mt-2 text-[11px] text-amber-100/80">ستُستخدم الموافقة لهذه المهمة والوجهة المحددتين فقط، وستنتهي صلاحيتها سريعاً ولا يمكن إعادة استخدامها.</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" onClick={() => submit(true)} disabled={busy} className="rounded-xl bg-amber-300 px-4 py-2 text-xs font-bold text-slate-950 disabled:opacity-60">أوافق على الإرسال لهذه المهمة</button>
+                <button type="button" onClick={() => setPendingExternalApproval(false)} disabled={busy} className="rounded-xl border border-white/15 px-4 py-2 text-xs text-slate-200">إلغاء</button>
+              </div>
+            </div>
+          )}
 
           {error && (
             <p className="mt-3 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
