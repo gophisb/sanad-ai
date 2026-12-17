@@ -56,6 +56,24 @@ async function memoriesOf(taskId: number) {
 beforeEach(resetState);
 
 describe("engine — gate decisions inside the task lifecycle", () => {
+  it("records accepted task-state transitions in the durable audit stream", async () => {
+    const { task } = await createTask(MAIL);
+    const waiting = await runTask(task.id);
+    expect(waiting?.task.status).toBe("awaiting_approval");
+
+    const events = await db
+      .select()
+      .from(auditEvents)
+      .where(eq(auditEvents.event, "TASK_STATE_TRANSITION"));
+    const transition = events.find((event) => event.detail.taskId === task.id);
+    expect(transition?.detail).toMatchObject({
+      taskId: task.id,
+      from: "pending",
+      to: "awaiting_approval",
+    });
+    expect(transition?.actor).toBe("task_state_machine");
+  });
+
   it("persistent memory save waits for owner approval", async () => {
     const { task } = await createTask("احفظ معلومة: اختبار المسار المحمي");
     const waiting = await runTask(task.id);
