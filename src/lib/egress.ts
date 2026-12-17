@@ -4,18 +4,25 @@ import { consumeExternalConsent, digestConsentContext } from "@/lib/external-con
 
 export type ExternalPurpose = "cloud_model" | "web_search";
 
-const PROVIDER_HOSTS: Record<ExternalPurpose, Record<string, string>> = {
+const PROVIDER_ENDPOINTS: Record<
+  ExternalPurpose,
+  Record<string, { host: string; method: string; path: string | RegExp }>
+> = {
   cloud_model: {
-    openai: "api.openai.com",
-    openrouter: "openrouter.ai",
-    groq: "api.groq.com",
-    anthropic: "api.anthropic.com",
-    gemini: "generativelanguage.googleapis.com",
+    openai: { host: "api.openai.com", method: "POST", path: "/v1/chat/completions" },
+    openrouter: { host: "openrouter.ai", method: "POST", path: "/api/v1/chat/completions" },
+    groq: { host: "api.groq.com", method: "POST", path: "/openai/v1/chat/completions" },
+    anthropic: { host: "api.anthropic.com", method: "POST", path: "/v1/messages" },
+    gemini: {
+      host: "generativelanguage.googleapis.com",
+      method: "POST",
+      path: /^\/v1beta\/models\/[A-Za-z0-9._-]+:generateContent$/,
+    },
   },
   web_search: {
-    tavily: "api.tavily.com",
-    brave: "api.search.brave.com",
-    serper: "google.serper.dev",
+    tavily: { host: "api.tavily.com", method: "POST", path: "/search" },
+    brave: { host: "api.search.brave.com", method: "GET", path: "/res/v1/web/search" },
+    serper: { host: "google.serper.dev", method: "POST", path: "/search" },
   },
 };
 
@@ -42,13 +49,28 @@ export function externalRequestDigest(
   }));
 }
 
-function assertDestination(url: URL, purpose: ExternalPurpose, provider: string): void {
+function assertDestination(
+  url: URL,
+  purpose: ExternalPurpose,
+  provider: string,
+  method: string,
+): void {
   if (url.protocol !== "https:") throw new Error("الاتصال الخارجي يتطلب HTTPS.");
   if (url.username || url.password) throw new Error("بيانات اعتماد داخل عنوان الوجهة مرفوضة.");
   if (url.port && url.port !== "443") throw new Error("منافذ الاتصال المخصصة غير مسموحة.");
-  const expectedHost = PROVIDER_HOSTS[purpose][provider];
-  if (!expectedHost || url.hostname.toLowerCase() !== expectedHost) {
-    throw new Error("مضيف الوجهة لا يطابق المزوّد المحدد؛ أُوقف الإرسال قبل استهلاك الموافقة.");
+  const endpoint = PROVIDER_ENDPOINTS[purpose][provider];
+  const pathMatches = endpoint && (
+    typeof endpoint.path === "string"
+      ? url.pathname === endpoint.path
+      : endpoint.path.test(url.pathname)
+  );
+  if (
+    !endpoint ||
+    url.hostname.toLowerCase() !== endpoint.host ||
+    method.toUpperCase() !== endpoint.method ||
+    !pathMatches
+  ) {
+    throw new Error("مضيف أو مسار أو طريقة الطلب لا تطابق واجهة المزوّد المعتمدة؛ أُوقف الإرسال قبل استهلاك الموافقة.");
   }
 }
 
@@ -107,7 +129,7 @@ export async function externalFetch(
   if (section.enabled !== true) throw new Error("الاتصال الخارجي محظور في السياسة الأمنية.");
 
   const url = input instanceof URL ? input : new URL(input);
-  assertDestination(url, options.purpose, options.provider);
+  assertDestination(url, options.purpose, options.provider, init.method ?? "GET");
 
   if (init.body !== undefined && init.body !== null && typeof init.body !== "string") {
     throw new Error("نوع جسم الطلب غير مدعوم في بوابة الاتصال الخارجي.");
