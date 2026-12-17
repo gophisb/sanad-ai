@@ -32,7 +32,7 @@ export default async function HomePage() {
 
   return (
     <Console
-      provider={{ label: info.label, model: info.model, configured: info.configured, destinationHost: info.destinationHost }}
+      provider={{ name: info.name, label: info.label, model: info.model, configured: info.configured, destinationHost: info.destinationHost }}
       policy={policy}
       initialTask={initialTask}
       initialEvents={initialEvents}
