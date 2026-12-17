@@ -162,7 +162,7 @@ export default function Console({
                       ? "الاتصال الخارجي محظور: فعّل الإنترنت أولاً من السياسة الأمنية."
                       : !policy.cloud_model.enabled
                         ? "النموذج الخارجي معطّل في السياسة الأمنية."
-                        : `الوجهة: ${provider.destinationHost ?? "غير معروفة"} · المزوّد: ${provider.label} (${provider.model}). سيُرسل نص الطلب وكتالوج الأدوات وأسماء ملفات مساحة العمل، دون محتوى الملفات. بعد المتابعة ستراجع تفاصيل الإرسال وتؤكد موافقتك في خطوة منفصلة.`}
+                        : `الوجهة: ${provider.destinationHost ?? "غير معروفة"} · المزوّد: ${provider.label} (${provider.model}). سيُرسل نص الطلب وتعليمات التخطيط وكتالوج الأدوات وأسماء ملفات مساحة العمل، دون محتويات الملفات. بعد المتابعة ستراجع تفاصيل الإرسال وتؤكد موافقتك في خطوة منفصلة.`}
                 </span>
               </span>
             </label>
@@ -184,7 +184,7 @@ export default function Console({
                 <div><dt className="inline text-slate-400">المزوّد: </dt><dd className="inline">{provider.label}</dd></div>
                 <div><dt className="inline text-slate-400">النموذج: </dt><dd className="inline">{provider.model}</dd></div>
                 <div><dt className="inline text-slate-400">الوجهة: </dt><dd className="inline" dir="ltr">{provider.destinationHost ?? "غير معروفة"}</dd></div>
-                <div><dt className="inline text-slate-400">البيانات: </dt><dd className="inline">نص طلبك، كتالوج الأدوات، وأسماء ملفات مساحة العمل. لا تُرسل محتويات الملفات.</dd></div>
+                <div><dt className="inline text-slate-400">البيانات: </dt><dd className="inline">نص طلبك، تعليمات التخطيط، كتالوج الأدوات، وأسماء ملفات مساحة العمل. لا تُرسل محتويات الملفات.</dd></div>
               </dl>
               <p className="mt-2 text-[11px] text-amber-100/80">ستُستخدم الموافقة لهذه المهمة والوجهة المحددتين فقط، وستنتهي صلاحيتها سريعاً ولا يمكن إعادة استخدامها.</p>
               <div className="mt-3 flex flex-wrap gap-2">
