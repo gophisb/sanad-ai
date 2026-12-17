@@ -5,6 +5,7 @@ import { logEvent } from "@/lib/audit";
 import { getPolicy } from "@/lib/policy";
 import { MAX_COMMAND_LENGTH, commandLimiter, tooManyRequests } from "@/lib/ratelimit";
 import { clientKey } from "@/lib/session";
+import { digestConsentContext, issueExternalConsent } from "@/lib/external-consent";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +41,8 @@ export async function POST(request: Request) {
       );
     }
 
-    // The browser's one-shot consent is bound to the exact provider, model and host it displayed.
+    let externalConsentToken: string | undefined;
+    // Authenticated owner confirmation becomes a short-lived server-side token.
     if (body.useLlm === true) {
       const policy = await getPolicy();
       if (!policy.internet.enabled || !policy.cloud_model.enabled) {
@@ -80,9 +82,26 @@ export async function POST(request: Request) {
           { status: 409 },
         );
       }
+
+      externalConsentToken = await issueExternalConsent({
+        purpose: "cloud_model",
+        provider: provider.name,
+        model: provider.model,
+        host: actualHost,
+        requestDigest: digestConsentContext(command.trim()),
+        metadata: {
+          commandLength: command.trim().length,
+          includesToolCatalog: true,
+          includesWorkspaceFileNames: true,
+          includesFileContents: false,
+        },
+      });
     }
 
-    const created = await createTask(command, { useLlm: body.useLlm === true });
+    const created = await createTask(command, {
+      useLlm: body.useLlm === true,
+      externalConsentToken,
+    });
     const advanced = await runTask(created.task.id);
     return Response.json({ ok: true, task: advanced ?? created });
   } catch (error) {
