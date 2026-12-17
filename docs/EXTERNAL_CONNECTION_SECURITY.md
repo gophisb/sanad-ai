@@ -11,23 +11,23 @@ Browser requests to same-origin `/api/*` routes are application traffic, not thi
 - `cloud_model.enabled` must also be true for hosted-model planning.
 - Both internet and hosted-model capabilities default to disabled on a fresh installation.
 - Every external-risk task step requires an owner approval, regardless of the configurable approval toggle.
-- Hosted-model planning requires a separate confirmation action in the console. The authenticated route checks that the provider, model and host still match live configuration, then issues a short-lived server-side token.
+- Hosted-model planning requires a separate confirmation action in the console. The console displays provider, model, host, endpoint path, HTTP method and authentication-header name. The authenticated route checks all of those values against live request construction before issuing a short-lived server-side token.
 - Search consent is issued only by the task engine after it verifies the step has a persisted owner approval (`approvalStatus=granted` and `approvedAt`).
 
 ## Destination and transport controls
 
-The gateway allows only HTTPS and exact provider hosts:
+The gateway allows only HTTPS and binds each provider identity to its own exact host:
 
-- Hosted models: `api.openai.com`, `openrouter.ai`, `api.groq.com`, `api.anthropic.com`, `generativelanguage.googleapis.com`.
-- Search: `api.tavily.com`, `api.search.brave.com`, `google.serper.dev`.
+- Hosted models: OpenAI → `api.openai.com`; OpenRouter → `openrouter.ai`; Groq → `api.groq.com`; Anthropic → `api.anthropic.com`; Gemini → `generativelanguage.googleapis.com`.
+- Search: Tavily → `api.tavily.com`; Brave → `api.search.brave.com`; Serper → `google.serper.dev`.
 
-Custom endpoints, non-default ports, URL-embedded credentials and unlisted hosts are rejected. Redirects are rejected rather than followed. Request bodies are limited to 256 KiB; response bodies are limited to 2 MiB; requests have a bounded timeout.
+A provider cannot send its credential to another provider's otherwise-allowed host. Custom endpoints, non-default ports, URL-embedded credentials and unlisted hosts are rejected. Redirects are rejected rather than followed. Request bodies are limited to 256 KiB; response bodies are limited to 2 MiB; requests have a bounded timeout.
 
 ## Data disclosure
 
 - Hosted-model planning sends the owner command, system planning instructions, tool catalog and workspace file names. It does not send workspace file contents.
 - Web search sends the search query to the configured search provider. The provider name and host plus the query are shown in the pending approval step.
-- API keys are sent only in request headers and are never written to audit details.
+- API keys are sent only in request headers. The pending hosted-model confirmation names the authentication header (for example, `authorization` or `x-api-key`) and states that the key will be sent without revealing its value. Keys are never written to audit details.
 
 ## Audit
 
@@ -35,6 +35,10 @@ A random 256-bit consent token is issued for 60 seconds and stored by its SHA-25
 
 Strict audit records cover consent issuance, consumption/rejection, connection start, completion and failure. They contain provider/host and safe metadata, never the token, API keys or raw request content. If a strict audit write fails, the gateway does not send the request.
 
-## Operational verification still required
+## Network-boundary limitations and operational verification
 
-This code-level gateway does not replace deployment-level egress firewall rules, DNS controls, TLS trust, secret management, database network restrictions or production review. CI must pass typecheck, lint, tests and build before merge. Do not merge while any check is failing or pending.
+The exact-host check is an application-layer hostname allowlist, not DNS pinning. This implementation does not resolve and pin destination IPs, and it cannot guarantee protection against DNS rebinding or a compromised resolver. It also does not independently verify whether the deployment injects a custom fetch dispatcher or outbound proxy. Do not describe these risks as solved by the application gateway.
+
+Production must add and verify deployment-level egress controls: allow outbound connections only to the approved provider services (preferably through a controlled egress proxy/firewall), deny loopback, private, link-local and cloud-metadata address ranges at the network boundary, use trusted DNS and TLS validation, and explicitly review proxy environment variables and any global fetch dispatcher. Database access must remain separately restricted.
+
+CI must pass typecheck, lint, tests and build before merge. Do not merge while any check is failing or pending.
