@@ -483,7 +483,7 @@ export async function planTask(
           includesFileContents: false,
         },
       });
-      const plan = await planWithProvider(provider, command, policy);
+      const plan = await planWithProvider(provider, command);
       if (!plan) throw new Error("plan rejected by validator");
       await logEvent("CLOUD_MODEL_PLAN_ACCEPTED", {
         severity: "notice",
