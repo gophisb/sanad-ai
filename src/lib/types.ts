@@ -10,6 +10,7 @@ export type PolicySectionName =
   | "data_analysis"
   | "report_write"
   | "memory_write"
+  | "memory_read"
   | "internet"
   | "command_exec";
 
@@ -29,6 +30,7 @@ export type SecurityPolicy = {
   data_analysis: PolicySection;
   report_write: PolicySection;
   memory_write: PolicySection;
+  memory_read: PolicySection;
   internet: PolicySection;
   command_exec: PolicySection;
   background_exec: { enabled: boolean };
