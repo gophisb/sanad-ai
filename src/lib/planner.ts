@@ -2,6 +2,7 @@ import { firstLine, mentions, normalizeArabic, slugify } from "@/lib/arabic";
 import { logEvent, logEventStrict } from "@/lib/audit";
 import { providerInfo, planWithProvider, resolveProvider } from "@/lib/llm";
 import { listWorkspaceFiles, type FileEntry } from "@/lib/paths";
+import { installedSearchDestination } from "@/lib/tools/web";
 import { getPolicy } from "@/lib/policy";
 import type { Plan, PlannedStep } from "@/lib/types";
 
@@ -307,9 +308,12 @@ export function buildLocalPlan(command: string): Plan {
 
   if (mentions(normalized, [...KEYWORDS.web])) {
     const query = extractQuery(command);
+    const destination = installedSearchDestination();
     steps.push({
       title: "بحث في الإنترنت",
-      description: "بحث خارجي يتطلب موافقة صريحة وتفعيل قسم الإنترنت في السياسة.",
+      description: destination
+        ? `ستُرسل عبارة البحث «${query || command}» إلى ${destination.label} (${destination.host)؛ لن يُرسل محتوى ملفات مساحة العمل.`
+        : "لا يوجد مزوّد بحث مهيأ؛ لن يحدث اتصال خارجي حتى تهيئة مزوّد وتفعيل الإنترنت.",
       tool: "web.search",
       input: { query: query.length > 0 ? query : command, limit: 5 },
     });
