@@ -40,7 +40,7 @@ export function defaultPolicy(): SecurityPolicy {
     command_exec: { enabled: false, approval_required: true },
     background_exec: { enabled: false },
     audit_log: { enabled: true },
-    cloud_model: { enabled: true, approval_required: true, provider: "auto" },
+    cloud_model: { enabled: false, approval_required: true, provider: "auto" },
     fail_safe: true,
     updated_at: new Date().toISOString(),
     updated_by: "owner:initial",
