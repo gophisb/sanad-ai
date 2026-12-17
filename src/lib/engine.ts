@@ -9,6 +9,8 @@ import {
 } from "@/db/schema";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { logEvent, logEventStrict } from "@/lib/audit";
+import { digestConsentContext, issueExternalConsent } from "@/lib/external-consent";
+import { installedSearchConsentInfo } from "@/lib/tools/web";
 import { evaluateGate } from "@/lib/gate";
 import { planTask } from "@/lib/planner";
 import { getPolicy } from "@/lib/policy";
@@ -66,7 +68,7 @@ async function setTaskStatus(taskId: number, status: string, extra: Partial<Task
 /** Create a durable task from a natural-language command. Planning never executes anything. */
 export async function createTask(
   command: string,
-  options: { useLlm?: boolean } = {},
+  options: { useLlm?: boolean; externalConsentToken?: string } = {},
 ): Promise<TaskDetail> {
   const trimmed = command.trim();
   if (trimmed.length < 3) throw new Error("الطلب قصير جداً");
@@ -318,12 +320,29 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
     if (claimed.length === 0) return getTaskDetail(taskId);
     if (task.status !== "running") await setTaskStatus(taskId, "running");
 
+    let externalConsentToken: string | undefined;
+    if (spec.name === "web.search") {
+      if (step.approvalStatus !== "granted" || !step.approvedAt) {
+        throw new Error("لا توجد موافقة مالك موثقة لهذه العملية الخارجية.");
+      }
+      const destination = installedSearchConsentInfo();
+      if (!destination) throw new Error("مزوّد البحث غير مهيأ.");
+      externalConsentToken = await issueExternalConsent({
+        purpose: "web_search",
+        provider: destination.name,
+        host: destination.host,
+        requestDigest: digestConsentContext(asString(input.query).trim()),
+        metadata: { taskId, stepId: step.id, approvedAt: step.approvedAt.toISOString() },
+      });
+    }
+
     const ctx: ToolContext = {
       taskId,
       taskTitle: task.title,
       command: task.command,
       previous: previousSummaries(detail.steps),
       policy,
+      externalConsentToken,
     };
 
     // Record intent durably before invoking any tool with possible side effects.
