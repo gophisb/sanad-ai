@@ -14,6 +14,7 @@ import { installedSearchConsentInfo, searchRequestDigest } from "@/lib/tools/web
 import { evaluateGate } from "@/lib/gate";
 import { planTask } from "@/lib/planner";
 import { getPolicy } from "@/lib/policy";
+import { assertTaskStateTransition, type TaskLifecycleState } from "@/lib/task-state-machine";
 import { getTool } from "@/lib/tools";
 import {
   asNumber,
@@ -59,11 +60,35 @@ export async function getTaskDetail(id: number): Promise<TaskDetail | null> {
   return { task, steps, documents: docs };
 }
 
-async function setTaskStatus(taskId: number, status: string, extra: Partial<TaskRow> = {}) {
-  await db
-    .update(tasks)
-    .set({ status, updatedAt: new Date(), ...extra })
-    .where(eq(tasks.id, taskId));
+async function setTaskStatus(
+  taskId: number,
+  status: TaskLifecycleState,
+  extra: Partial<TaskRow> = {},
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [current] = await tx
+      .select({ status: tasks.status })
+      .from(tasks)
+      .where(eq(tasks.id, taskId))
+      .limit(1)
+      .for("update");
+    if (!current) return;
+
+    assertTaskStateTransition(current.status, status);
+    await tx
+      .update(tasks)
+      .set({ status, updatedAt: new Date(), ...extra })
+      .where(eq(tasks.id, taskId));
+
+    if (current.status !== status) {
+      await tx.insert(auditEvents).values({
+        actor: "task_state_machine",
+        event: "TASK_STATE_TRANSITION",
+        severity: "info",
+        detail: { taskId, from: current.status, to: status },
+      });
+    }
+  });
 }
 
 /** Create a durable task from a natural-language command. Planning never executes anything. */
