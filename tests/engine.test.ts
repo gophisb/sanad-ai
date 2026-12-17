@@ -100,6 +100,31 @@ describe("engine — gate decisions inside the task lifecycle", () => {
     });
   });
 
+  it("read-back verifies report and file persistence before task completion", async () => {
+    const { task } = await createTask(MAIL);
+    const first = await runTask(task.id);
+    const afterRead = await decideApproval(task.id, first!.steps[0].id, "granted");
+    expect(afterRead.task?.steps[1].status).toBe("done");
+    expect(afterRead.task?.steps[2].status).toBe("awaiting_approval");
+
+    const final = await decideApproval(task.id, afterRead.task!.steps[2].id, "granted");
+    expect(final.task?.task.status).toBe("done");
+
+    const events = await db
+      .select()
+      .from(auditEvents)
+      .where(eq(auditEvents.event, "TOOL_VERIFICATION_COMPLETED"));
+    const evidence = events
+      .filter((event) => (event.detail as Record<string, unknown>).taskId === task.id)
+      .map((event) => event.detail as Record<string, unknown>);
+    expect(evidence).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ tool: "report.create", ok: true }),
+        expect.objectContaining({ tool: "file.write", ok: true }),
+      ]),
+    );
+  });
+
   it("require_approval: execution stops at the sensitive step", async () => {
     const { task } = await createTask(MAIL);
     const detail = await runTask(task.id);
