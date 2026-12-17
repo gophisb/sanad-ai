@@ -15,6 +15,9 @@ type CommandBody = {
   approvedProvider?: string;
   approvedModel?: string;
   approvedHost?: string | null;
+  approvedPath?: string | null;
+  approvedMethod?: string | null;
+  approvedAuthHeaderName?: string | null;
 };
 
 export async function POST(request: Request) {
@@ -71,7 +74,10 @@ export async function POST(request: Request) {
       if (
         body.approvedProvider !== provider.name ||
         body.approvedModel !== provider.model ||
-        body.approvedHost !== actualHost
+        body.approvedHost !== actualHost ||
+        body.approvedPath !== requestInfo.path ||
+        body.approvedMethod !== requestInfo.method ||
+        body.approvedAuthHeaderName !== requestInfo.authHeaderName
       ) {
         return Response.json(
           {
