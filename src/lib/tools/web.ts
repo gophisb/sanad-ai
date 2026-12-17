@@ -45,6 +45,37 @@ export function installedSearchDestination(): { label: string; host: string } | 
   return { label: provider.label, host: hosts[provider.name] };
 }
 
+export function searchRequestDigest(query: string, requestedLimit: number): string | null {
+  const provider = configuredProvider();
+  if (!provider) return null;
+  const limit = Math.min(Math.max(requestedLimit, 1), 10);
+  if (provider.name === "tavily") {
+    const url = "https://api.tavily.com/search";
+    const init: RequestInit = {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${provider.key}` },
+      body: JSON.stringify({ query, max_results: limit, search_depth: "basic" }),
+    };
+    return externalRequestDigest(url, init, { purpose: "web_search", provider: provider.name });
+  }
+  if (provider.name === "brave") {
+    const url = new URL("https://api.search.brave.com/res/v1/web/search");
+    url.searchParams.set("q", query);
+    url.searchParams.set("count", String(limit));
+    const init: RequestInit = {
+      headers: { accept: "application/json", "x-subscription-token": provider.key },
+    };
+    return externalRequestDigest(url, init, { purpose: "web_search", provider: provider.name });
+  }
+  const url = "https://google.serper.dev/search";
+  const init: RequestInit = {
+    method: "POST",
+    headers: { "content-type": "application/json", "X-API-KEY": provider.key },
+    body: JSON.stringify({ q: query, num: limit }),
+  };
+  return externalRequestDigest(url, init, { purpose: "web_search", provider: provider.name });
+}
+
 export function installedSearchConsentInfo(): { name: string; label: string; host: string } | null {
   const provider = configuredProvider();
   if (!provider) return null;
