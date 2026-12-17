@@ -220,7 +220,10 @@ describe("engine — durability & recovery (G5)", () => {
     expect(await memoriesOf(task.id)).toHaveLength(0);
 
     const retried = await applyTaskAction(task.id, "retry");
-    expect(retried.task?.task.status).toBe("done");
+    expect(retried.task?.task.status).toBe("awaiting_approval");
+    expect(await memoriesOf(task.id)).toHaveLength(0);
+    const reapproved = await decideApproval(task.id, retried.task!.steps[0].id, "granted");
+    expect(reapproved.task?.task.status).toBe("done");
     expect(await memoriesOf(task.id)).toHaveLength(1);
   });
 
