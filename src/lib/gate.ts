@@ -106,9 +106,7 @@ export function evaluateGate(
     };
   }
 
-  const needApproval = full.filter(
-    (name) => readSection(policy, name)?.approval_required !== false,
-  );
+  // External operations always require a one-use owner approval, even if a policy toggle is misconfigured.\n  const needApproval = subject.risk === "external"\n    ? full\n    : full.filter((name) => readSection(policy, name)?.approval_required !== false);
   if (needApproval.length > 0) {
     return {
       ...base,
