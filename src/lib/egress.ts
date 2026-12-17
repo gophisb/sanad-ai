@@ -28,7 +28,7 @@ function assertDestination(url: URL, purpose: ExternalPurpose): void {
 
 async function readBounded(response: Response): Promise<Response> {
   const declared = Number(response.headers.get("content-length") ?? 0);
-  if (declared > MAX_RESPONSE_BYTES) throw new Error("استجابة المزود تتجاوز الحد المسموح.");
+  if (declared > MAX_RESPONSE_BYTES) {\n    await response.body?.cancel();\n    throw new Error("استجابة المزود تتجاوز الحد المسموح.");\n  }
   if (!response.body || [204, 205, 304].includes(response.status)) return response;
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
