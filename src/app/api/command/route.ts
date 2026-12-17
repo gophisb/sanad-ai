@@ -98,6 +98,9 @@ export async function POST(request: Request) {
           includesToolCatalog: requestInfo.includesToolCatalog,
           includesWorkspaceFileNames: requestInfo.includesWorkspaceFileNames,
           includesFileContents: requestInfo.includesFileContents,
+          method: requestInfo.method,
+          path: requestInfo.path,
+          authHeaderName: requestInfo.authHeaderName,
         },
       });
     }
