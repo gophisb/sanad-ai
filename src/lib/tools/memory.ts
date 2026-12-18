@@ -64,7 +64,7 @@ export const memorySave: ToolSpec = {
 export const memoryRecall: ToolSpec = {
   name: "memory.recall",
   title: "استرجاع من الذاكرة",
-  description: "يبحث في الذاكرة العربية مع ترتيب بحسب صلة المحتوى والمصدر والثقة والأهمية والصلاحية الزمنية.",
+  description: "يبحث في الذاكرة العربية مع ترتيب بحسب صلة المحتوى والمصدر والثقة والأهمية والصلاحية الزمنية، مع استبعاد السجلات المنتهية والمستبدلة والمحتوى الشبيه بالأسرار.",
   risk: "safe",
   section: "none",
   inputs: ["query", "limit"],
@@ -91,7 +91,12 @@ export const memoryRecall: ToolSpec = {
         .where(where)
         .orderBy(desc(memories.pinned), desc(memories.importance), desc(memories.confidence), desc(memories.id))
         .limit(100);
-      const rows = rankMemoryRows(query, candidates).slice(0, limit);
+      // Legacy rows are treated as untrusted and secret-like content is never surfaced.
+      const safeCandidates = candidates.filter((row) => {
+        const combined = row.rationale ? `${row.content}\n${row.rationale}` : row.content;
+        return validateMemoryContent(combined).ok && ["public", "internal"].includes(row.securityClass);
+      });
+      const rows = rankMemoryRows(query, safeCandidates).slice(0, limit);
 
       const markdown = rows.length === 0
         ? "لا توجد عناصر نشطة ومطابقة في الذاكرة."
