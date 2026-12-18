@@ -84,6 +84,7 @@ export default function MemoryManager({ initial }: { initial: MemoryJson[] }) {
                       {item.verificationStatus === "owner_confirmed" ? " · مؤكدة من المالك" : item.verificationStatus === "unverified" ? " · غير متحقق منها" : ""}
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-slate-200">{item.content}</p>
+                    {item.redacted && <p className="mt-1 text-[11px] text-amber-300">حُجب المحتوى لأسباب أمنية. يمكنك حذف هذا السجل من هنا.</p>}
                     {item.projectKey && <p className="mt-1 text-[11px] text-cyan-300">المشروع: {item.projectKey}</p>}
                     {item.rationale && <p className="mt-1 text-[11px] text-slate-400">السياق/السبب: {item.rationale}</p>}
                     {item.validUntil && <p className="mt-1 text-[11px] text-amber-300">تنتهي صلاحيتها: {new Date(item.validUntil).toLocaleDateString("ar")}</p>}
