@@ -91,7 +91,11 @@ function StepCard({
       {step.status === "awaiting_approval" && step.tool === "web.search" && (
         <div className="mt-3 rounded-xl border border-amber-300/25 bg-amber-400/5 px-3 py-3">
           <p className="text-[11px] font-semibold text-amber-100">تفاصيل البحث قبل موافقتك</p>
-          <p className="mt-2 text-[11px] text-slate-400">عبارة البحث التي سيرسلها سند إلى مزوّد البحث:</p>
+          <div className="mt-2 rounded-lg bg-black/30 px-3 py-2 text-[11px] text-slate-200">
+            <p>المزوّد: <span className="font-semibold text-amber-100">{step.approvalDestination?.label ?? "غير مهيأ"}</span></p>
+            <p className="mt-1 break-all">المضيف: <code dir="ltr">{step.approvalDestination?.host ?? "غير متاح"}</code></p>
+          </div>
+          <p className="mt-2 text-[11px] text-slate-400">عبارة البحث التي سيرسلها سند إلى المزوّد أعلاه:</p>
           <p
             dir="auto"
             className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-black/30 px-3 py-2 text-xs leading-relaxed text-slate-100"
@@ -218,7 +222,7 @@ export default function TaskPanel({
             step={step}
             busy={busy}
             onApprove={(stepId, decision) =>
-              post({ action: "approve", stepId, decision }, `approve-${stepId}`)
+              post({ action: "approve", stepId, decision, ...(step.tool === "web.search" ? { expectedExternal: { provider: step.approvalDestination?.provider, host: step.approvalDestination?.host } } : {}) }, `approve-${stepId}`)
             }
           />
         ))}

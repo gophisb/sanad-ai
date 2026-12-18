@@ -27,9 +27,10 @@ import {
   type ToolVerification,
 } from "@/lib/types";
 
+export type ExternalApprovalDestination = { provider: string; label: string; host: string };
 export type TaskDetail = {
   task: TaskRow;
-  steps: TaskStepRow[];
+  steps: (TaskStepRow & { approvalDestination?: ExternalApprovalDestination | null })[];
   documents: DocumentRow[];
 };
 
@@ -59,7 +60,18 @@ export async function getTaskDetail(id: number): Promise<TaskDetail | null> {
     .from(documents)
     .where(eq(documents.taskId, id))
     .orderBy(desc(documents.id));
-  return { task, steps, documents: docs };
+  const searchDestination = steps.some((step) => step.tool === "web.search" && step.status === "awaiting_approval")
+    ? installedSearchConsentInfo()
+    : null;
+  return {
+    task,
+    steps: steps.map((step) =>
+      step.tool === "web.search" && step.status === "awaiting_approval"
+        ? { ...step, approvalDestination: searchDestination }
+        : step,
+    ),
+    documents: docs,
+  };
 }
 
 async function setTaskStatus(
@@ -366,13 +378,32 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
       if (step.approvalStatus !== "granted" || !step.approvedAt) {
         throw new Error("لا توجد موافقة مالك موثقة لهذه العملية الخارجية.");
       }
+      const approvalEvents = await db
+        .select({ detail: auditEvents.detail })
+        .from(auditEvents)
+        .where(and(
+          eq(auditEvents.event, "APPROVAL_GRANTED"),
+          sql`(${auditEvents.detail} ->> 'taskId')::int = ${taskId}`,
+          sql`(${auditEvents.detail} ->> 'stepId')::int = ${step.id}`,
+        ))
+        .orderBy(desc(auditEvents.id))
+        .limit(1);
+      const approvalDetail = asRecord(approvalEvents[0]?.detail);
+      const approvedExternal = asRecord(approvalDetail.externalApproval);
       const destination = installedSearchConsentInfo();
-      if (!destination) throw new Error("مزوّد البحث غير مهيأ.");
       const requestDigest = searchRequestDigest(
         asString(input.query).trim(),
         Math.min(Math.max(asNumber(input.limit, 5), 1), 10),
       );
-      if (!requestDigest) throw new Error("تعذّر حساب بصمة طلب البحث.");
+      if (
+        !destination || !requestDigest ||
+        approvedExternal.provider !== destination.name ||
+        approvedExternal.host !== destination.host ||
+        approvedExternal.requestDigest !== requestDigest ||
+        approvedExternal.approvedAt !== step.approvedAt.toISOString()
+      ) {
+        throw new Error("تغيّرت وجهة البحث أو بياناته منذ الموافقة؛ يلزم طلب موافقة جديدة.");
+      }
       externalConsentToken = await issueExternalConsent({
         purpose: "web_search",
         provider: destination.name,
@@ -503,6 +534,7 @@ export async function decideApproval(
   stepId: number,
   decision: "granted" | "denied",
   note?: string,
+  expectedExternal?: { provider: string; host: string },
 ): Promise<{ ok: boolean; error?: string; task?: TaskDetail | null }> {
   const detail = await getTaskDetail(taskId);
   if (!detail) return { ok: false, error: "المهمة غير موجودة" };
@@ -510,6 +542,27 @@ export async function decideApproval(
   if (!step) return { ok: false, error: "الخطوة غير موجودة" };
   if (step.status !== "awaiting_approval") return { ok: false, error: NOT_AWAITING };
   const cleanNote = note ? note.slice(0, 500) : null;
+  const approvalTimestamp = new Date();
+  let externalApproval: Record<string, string> | undefined;
+  if (decision === "granted" && step.tool === "web.search") {
+    const destination = installedSearchConsentInfo();
+    const input = asRecord(step.input);
+    const requestDigest = searchRequestDigest(
+      asString(input.query).trim(),
+      Math.min(Math.max(asNumber(input.limit, 5), 1), 10),
+    );
+    if (!destination || !requestDigest ||
+        expectedExternal?.provider !== destination.name ||
+        expectedExternal?.host !== destination.host) {
+      return { ok: false, error: "تغيّرت وجهة البحث؛ حدّث المهمة وراجع المزوّد والمضيف قبل الموافقة." };
+    }
+    externalApproval = {
+      provider: destination.name,
+      host: destination.host,
+      requestDigest,
+      approvedAt: approvalTimestamp.toISOString(),
+    };
+  }
   await logEventStrict("APPROVAL_DECISION_REQUESTED", {
     actor: "owner",
     severity: "notice",
@@ -549,16 +602,19 @@ export async function decideApproval(
       approvalStatus: "granted",
       status: "pending",
       approvalNote: cleanNote,
-      approvedAt: new Date(),
+      approvedAt: approvalTimestamp,
       error: null,
     })
     .where(awaiting)
     .returning({ id: taskSteps.id });
   if (updated.length === 0) return { ok: false, error: NOT_AWAITING };
-  await logEvent("APPROVAL_GRANTED", {
+  await logEventStrict("APPROVAL_GRANTED", {
     actor: "owner",
     severity: "notice",
-    detail: { taskId, stepId, tool: step.tool, note: cleanNote },
+    detail: {
+      taskId, stepId, tool: step.tool, note: cleanNote,
+      ...(externalApproval ? { externalApproval } : {}),
+    },
   });
 
   const fresh = await getTaskDetail(taskId);

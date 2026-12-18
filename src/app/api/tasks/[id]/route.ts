@@ -51,7 +51,15 @@ export async function POST(request: Request, { params }: Ctx) {
       return Response.json({ ok: false, error: "معرّف الخطوة غير صالح" }, { status: 400 });
     }
     const note = typeof body.note === "string" ? body.note : undefined;
-    const result = await decideApproval(taskId, stepId, decision, note);
+    const expected = body.expectedExternal && typeof body.expectedExternal === "object"
+      ? body.expectedExternal as Record<string, unknown>
+      : undefined;
+    const result = await decideApproval(
+      taskId, stepId, decision, note,
+      expected && typeof expected.provider === "string" && typeof expected.host === "string"
+        ? { provider: expected.provider, host: expected.host }
+        : undefined,
+    );
     if (!result.ok) return Response.json({ ok: false, error: result.error }, { status: 400 });
     return Response.json({ ok: true, task: result.task });
   }
