@@ -73,6 +73,7 @@ describe("memory core — Arabic retrieval ranking", () => {
       { ...base, id: 1, content: "معلومة سارية", validUntil: null, supersededBy: null },
       { ...base, id: 2, content: "معلومة منتهية", validUntil: "2020-01-01T00:00:00.000Z", supersededBy: null },
       { ...base, id: 3, content: "معلومة استبدلت", validUntil: null, supersededBy: 4 },
+      { ...base, id: 4, content: "معلومة مستقبلية", validFrom: "2099-01-01T00:00:00.000Z", validUntil: null, supersededBy: null },
     ];
     expect(rankMemoryRows("", rows).map((row) => row.id)).toEqual([1]);
   });
