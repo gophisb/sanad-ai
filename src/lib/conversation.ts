@@ -95,14 +95,14 @@ export function isConversationalRequest(command: string): boolean {
 
   if (mentions(normalized, CAPABILITY_QUESTIONS)) return true;
 
-  if (mentions(normalized, TASK_SIGNALS)) return false;
+  if (mentions(normalized, TASK_QUERY_SIGNALS)) return false;
 
-  // Generic action verbs are task intent only when the user actually asks
-  // for an operation; questions and explanations remain conversational.
   const questionLike =
     /^(هل|ما|ماذا|لماذا|كيف|من|متى|اين|اي|كم)\b/u.test(normalized) ||
     /[؟?]/u.test(command);
   if (questionLike) return true;
+
+  if (mentions(normalized, TASK_SIGNALS)) return false;
 
   // Unknown or unsupported requests stay conversational; they must not fall
   // through to the planner's legacy workspace-scan fallback.
@@ -115,7 +115,7 @@ export function localConversationReply(command: string): string {
   const asksAboutCapabilities = mentions(normalized, CAPABILITY_QUESTIONS);
 
   const introduction =
-    "أنا سند، مساعدك الرقمي لإدارة المهام والمعلومات. أستطيع تخطيط مهام مثل فحص ملفات مساحة العمل، وتحليل البيانات، وتنظيم التقارير، والتعامل مع البريد المحلي، والذاكرة. البحث عبر الإنترنت والاتصالات الخارجية لا تعمل تلقائياً؛ تبقى خاضعة لسياسة الأمان وموافقتك. النموذج اللغوي يخطط أو يجيب فقط، ولا يملك صلاحية تنفيذ الأدوات.";
+    "أنا سند، مساعدك الرقمي لتخطيط المهام وفحص ملفات مساحة العمل وتحليل البيانات وتنظيم التقارير والتعامل مع البريد المحلي والذاكرة. لا أنفّذ إجراءً حساساً ولا أتصل بالإنترنت أو بخدمة خارجية تلقائياً؛ وتظل الصلاحيات والتنفيذ محكومة بسياسة الأمان وموافقتك، والنموذج اللغوي لا يملك صلاحية تشغيل الأدوات.";
 
   if (asksAboutCapabilities) {
     return introduction;
