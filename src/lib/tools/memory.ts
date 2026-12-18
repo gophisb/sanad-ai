@@ -1,18 +1,25 @@
 import { db } from "@/db";
 import { memories } from "@/db/schema";
 import { and, desc, gt, ilike, isNull, or } from "drizzle-orm";
-import { memorySearchTerms, rankMemoryRows, validateMemoryContent } from "@/lib/memory-core";
+import { containsLikelySecret, memorySearchTerms, rankMemoryRows, validateMemoryContent } from "@/lib/memory-core";
 import { asNumber, asString, asStringArray, type ToolSpec } from "@/lib/types";
 
 const KINDS = new Set(["fact", "preference", "project", "note", "decision", "procedure", "episode"]);
 
+function optionalDate(value: unknown): Date | null | undefined {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value !== "string") return undefined;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+}
+
 export const memorySave: ToolSpec = {
   name: "memory.save",
   title: "حفظ في الذاكرة",
-  description: "يحفظ معلومة صريحة يطلب المالك حفظها بعد اجتياز موافقة بوابة الأمان، مع المصدر والثقة والسياق.",
+  description: "يحفظ معلومة صريحة يطلب المالك حفظها بعد اجتياز موافقة بوابة الأمان، مع المصدر والثقة والسياق والفترة الزمنية.",
   risk: "sensitive",
   section: "memory_write",
-  inputs: ["content", "kind", "tags", "rationale", "projectKey"],
+  inputs: ["content", "kind", "tags", "rationale", "projectKey", "validFrom", "validUntil"],
   async run(input, ctx) {
     if (!ctx.policy.memory_write.enabled) {
       return { ok: false, summary: "الكتابة في الذاكرة معطّلة في السياسة.", error: "memory_write disabled" };
@@ -25,6 +32,15 @@ export const memorySave: ToolSpec = {
     const tags = asStringArray(input.tags).map((tag) => tag.trim().slice(0, 40)).filter(Boolean).slice(0, 8);
     const rationale = asString(input.rationale).trim().slice(0, 1000) || null;
     const projectKey = asString(input.projectKey).trim().slice(0, 120) || null;
+    if ([...tags, rationale ?? "", projectKey ?? ""].some(containsLikelySecret)) {
+      return { ok: false, summary: "رُفض الحفظ لأن أحد حقول المصدر أو الوسوم يشبه بيانات اعتماد سرية.", error: "memory_metadata_rejected" };
+    }
+    const now = new Date();
+    const validFrom = optionalDate(input.validFrom) ?? now;
+    const validUntil = optionalDate(input.validUntil);
+    if (validUntil === undefined || validFrom === undefined || (validUntil && validUntil <= validFrom)) {
+      return { ok: false, summary: "الفترة الزمنية للذكرى غير صالحة.", error: "invalid_memory_dates" };
+    }
 
     try {
       const [row] = await db
@@ -42,13 +58,14 @@ export const memorySave: ToolSpec = {
           importance: 60,
           verificationStatus: "owner_confirmed",
           securityClass: "internal",
-          validFrom: new Date(),
-          recordedAt: new Date(),
+          validFrom,
+          validUntil,
+          recordedAt: now,
         })
         .returning({ id: memories.id });
       return {
         ok: true,
-        summary: `تم حفظ المعلومة في الذاكرة (#${row?.id ?? "?"}) مع مصدرها.`,
+        summary: `تم حفظ المعلومة في الذاكرة (#${row?.id ?? "?"}) مع مصدرها وفترتها الزمنية.`,
         data: { memoryId: row?.id ?? null, kind, tags, sourceType: "owner_command", verificationStatus: "owner_confirmed" },
       };
     } catch (error) {
@@ -93,8 +110,10 @@ export const memoryRecall: ToolSpec = {
         .limit(100);
       // Legacy rows are treated as untrusted and secret-like content is never surfaced.
       const safeCandidates = candidates.filter((row) => {
-        const combined = row.rationale ? `${row.content}\n${row.rationale}` : row.content;
-        return validateMemoryContent(combined).ok && ["public", "internal"].includes(row.securityClass);
+        const metadata = [row.rationale ?? "", row.projectKey ?? "", ...(row.tags ?? [])].join(" ");
+        return !containsLikelySecret(row.content) &&
+          !containsLikelySecret(metadata) &&
+          ["public", "internal"].includes(row.securityClass);
       });
       const rows = rankMemoryRows(query, safeCandidates).slice(0, limit);
 
