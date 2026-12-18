@@ -59,4 +59,19 @@ describe("action approval scope", () => {
     )).toBe(false);
     expect(matchesActionApprovalScope(scope, action, approvedAt, null)).toBe(false);
   });
+
+  it("binds the external provider and host shown in the approval preview", () => {
+    const externalAction = {
+      ...action,
+      tool: "web.search",
+      input: { query: "test", limit: 5 },
+      externalDestination: { provider: "search-provider", host: "search.example" },
+    };
+    const scope = createActionApprovalScope(externalAction, approvedAt);
+    expect(matchesActionApprovalScope(scope, externalAction, approvedAt)).toBe(true);
+    expect(matchesActionApprovalScope(scope, {
+      ...externalAction,
+      externalDestination: { provider: "search-provider", host: "changed.example" },
+    }, approvedAt)).toBe(false);
+  });
 });
