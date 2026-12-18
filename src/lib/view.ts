@@ -68,6 +68,7 @@ export type MemoryJson = {
   verificationStatus?: string;
   validFrom?: string;
   validUntil?: string | null;
+  redacted?: boolean;
   createdAt: string;
 };
 
