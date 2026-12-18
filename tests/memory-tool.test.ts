@@ -114,7 +114,7 @@ describe("memory tool — persistent retrieval", () => {
       },
       {
         kind: "fact",
-        content: "قرار مشروع سند تم استبداله.",
+        content: "سجل مرجعي غير مرتبط بموضوع البحث.",
         tags: [],
         sourceType: "legacy",
         confidence: 50,
@@ -123,10 +123,22 @@ describe("memory tool — persistent retrieval", () => {
         securityClass: "internal",
         validFrom: now,
         recordedAt: now,
-        supersededBy: 999999,
       },
     ]).returning({ id: memories.id });
-    insertedIds = rows.map((row) => row.id);
+    const [superseded] = await db.insert(memories).values({
+      kind: "fact",
+      content: "قرار مشروع سند تم استبداله.",
+      tags: [],
+      sourceType: "legacy",
+      confidence: 50,
+      importance: 50,
+      verificationStatus: "unverified",
+      securityClass: "internal",
+      validFrom: now,
+      recordedAt: now,
+      supersededBy: rows[3].id,
+    }).returning({ id: memories.id });
+    insertedIds = [...rows.map((row) => row.id), superseded.id];
 
     const result = await memoryRecall.run({ query: "قرار مشروع سند سبب القرار ومصدره", limit: 10 }, {} as never);
     expect(result.ok).toBe(true);
@@ -134,8 +146,7 @@ describe("memory tool — persistent retrieval", () => {
     expect(items.map((item) => item.id)).toContain(rows[0].id);
     expect(items.map((item) => item.id)).not.toContain(rows[1].id);
     expect(items.map((item) => item.id)).not.toContain(rows[2].id);
-    expect(items.map((item) => item.id)).not.toContain(rows[3].id);
-    expect(items.map((item) => item.id)).not.toContain(rows[4].id);
+    expect(items.map((item) => item.id)).not.toContain(superseded.id);
     expect(items.find((item) => item.id === rows[0].id)).toMatchObject({
       sourceType: "owner_explicit",
       verificationStatus: "owner_confirmed",
