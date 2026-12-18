@@ -4,13 +4,11 @@ import { documents } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { asString, type ToolInputPreparation, type ToolSpec } from "@/lib/types";
 
-function nowLabel(): string {
-  return new Date().toISOString().replace("T", " ").slice(0, 16) + " UTC";
+function nowLabel(date: Date): string {
+  return date.toISOString().replace("T", " ").slice(0, 16) + " UTC";
 }
 
 function prepareReport(input: Record<string, unknown>, ctx: Parameters<NonNullable<ToolSpec["prepareInput"]>>[1]): ToolInputPreparation {
-  // Prepared content is persisted before approval; preserve it byte-for-byte on retries.
-  if (asString(input.content).trim().length > 0) return { ok: true, input };
   const usable = ctx.previous.filter((item) => item.summary.trim().length > 0);
   if (usable.length === 0) return { ok: false, error: "لا توجد نتائج سابقة لبناء التقرير." };
 
@@ -29,7 +27,7 @@ function prepareReport(input: Record<string, unknown>, ctx: Parameters<NonNullab
     "",
     `- **مهمة رقم:** #${ctx.taskId}`,
     `- **الطلب الأصلي:** ${ctx.command}`,
-    `- **تاريخ الإنشاء:** ${nowLabel()}`,
+    `- **تاريخ الإنشاء:** ${nowLabel(ctx.taskCreatedAt ?? new Date(0))}`,
     "- **أُنشئ بواسطة:** COMMANDER AI — مسار محلي أولاً",
     "",
     "## الملخص التنفيذي",
