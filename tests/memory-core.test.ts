@@ -23,6 +23,8 @@ describe("memory core — candidate safety", () => {
     "password: very-secret-password-value",
     "Bearer eyJhbGciOiJIUzI1NiJ9.payload.signature",
     "ghp_abcdefghijklmnopqrstuvwxyz1234567890",
+    "AIza123456789012345678901234567890123456",
+    "sk_live_12345678901234567890",
     "-----BEGIN PRIVATE KEY-----",
   ])("rejects likely credentials: %s", (content) => {
     expect(validateMemoryContent(content).ok).toBe(false);
