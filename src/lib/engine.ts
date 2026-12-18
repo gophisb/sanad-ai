@@ -13,6 +13,8 @@ import { logEvent, logEventStrict } from "@/lib/audit";
 import { issueExternalConsent } from "@/lib/external-consent";
 import { installedSearchConsentInfo, searchRequestDigest } from "@/lib/tools/web";
 import { createSearchApprovalScope, matchesSearchApprovalScope } from "@/lib/external-approval-scope";
+import { createActionApprovalScope, matchesActionApprovalScope } from "@/lib/action-approval-scope";
+import { validateToolInput } from "@/lib/tool-input-contracts";
 import { auditGuardActive } from "@/lib/dbguard";
 import { evaluateGate } from "@/lib/gate";
 import { planTask } from "@/lib/planner";
@@ -318,9 +320,25 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
       return getTaskDetail(taskId);
     }
 
+    // Validate the persisted action contract before policy evaluation or execution.
+    const validatedInput = validateToolInput(step.tool, step.input ?? {});
+    if (!validatedInput.ok) {
+      const reason = `مدخلات الأداة غير صالحة: ${validatedInput.error}`;
+      await db.update(taskSteps)
+        .set({ status: "failed", error: reason, finishedAt: new Date() })
+        .where(and(eq(taskSteps.id, step.id), eq(taskSteps.status, "pending")));
+      await setTaskStatus(taskId, "failed");
+      await logEvent("TOOL_INPUT_REJECTED", {
+        actor: "security_gate",
+        severity: "critical",
+        detail: { taskId, stepId: step.id, tool: step.tool, reason: validatedInput.error },
+      });
+      return getTaskDetail(taskId);
+    }
+
     // The gate is ALWAYS evaluated against the current policy — even for approved steps.
     const policy = await getPolicy();
-    const input = asRecord(step.input);
+    const input = validatedInput.input;
     const gate = evaluateGate(spec, input, policy);
     const approved = step.approvalStatus === "granted";
 
