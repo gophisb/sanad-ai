@@ -281,6 +281,39 @@ const VALID_INTENTS = new Set([
   "report", "web_search", "memory_save", "memory_recall", "project_audit", "general",
 ]);
 
+/** Core action tools must agree with the model's declared intent. */
+const TOOL_INTENTS: Record<string, string> = {
+  "mail.read": "mail",
+  "data.analyze": "data_analysis",
+  "data.compare": "data_compare",
+  "file.search": "file_search",
+  "task.list": "task_list",
+  "web.search": "web_search",
+  "memory.save": "memory_save",
+  "memory.recall": "memory_recall",
+  "project.audit": "project_audit",
+};
+
+function violatesIntentToolConsistency(intent: string, tools: string[]): boolean {
+  if (tools.some((tool) => TOOL_INTENTS[tool] && TOOL_INTENTS[tool] !== intent)) return true;
+
+  const requiredTools: Record<string, string[]> = {
+    mail: ["mail.read"],
+    data_analysis: ["data.analyze", "workspace.list"],
+    data_compare: ["data.compare"],
+    file_search: ["file.search"],
+    task_list: ["task.list"],
+    report: ["report.create"],
+    web_search: ["web.search"],
+    memory_save: ["memory.save"],
+    memory_recall: ["memory.recall"],
+    project_audit: ["project.audit"],
+    general: [],
+  };
+  const required = requiredTools[intent] ?? [];
+  return required.length > 0 && !required.some((tool) => tools.includes(tool));
+}
+
 /** Explicit owner constraints override model suggestions; ambiguity fails closed. */
 function violatesExplicitCommandConstraints(command: string, tools: string[]): boolean {
   const text = normalizeArabic(command);
@@ -334,7 +367,9 @@ export function validatePlan(raw: unknown, plannerLabel: string, fallbackTitle: 
 
   const intent = asString(root.intent, "general").slice(0, 40) || "general";
   if (!VALID_INTENTS.has(intent)) return null;
-  if (command && violatesExplicitCommandConstraints(command, steps.map((step) => step.tool))) return null;
+  const plannedTools = steps.map((step) => step.tool);
+  if (violatesIntentToolConsistency(intent, plannedTools)) return null;
+  if (command && violatesExplicitCommandConstraints(command, plannedTools)) return null;
 
   return {
     title: (asString(root.title).trim() || fallbackTitle).slice(0, 140),
