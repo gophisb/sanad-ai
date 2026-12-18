@@ -55,7 +55,7 @@ describe("local Arabic planner — offline (G2/G3)", () => {
 
   it.each([
     ["لا تبحث في الإنترنت عن ثغرات", "web.search"],
-    ["لا تحفظ معلومة: لا أريد حفظها", "memory.save"],
+    ["لا تسجل معلومة: لا أريد تسجيلها", "memory.save"],
     ["لا تقرأ البريد الآن", "mail.read"],
     ["أرسل تقريراً بالبريد", "mail.read"],
   ])("does not turn a negated or unsupported request into %s", (command, forbiddenTool) => {
