@@ -35,7 +35,7 @@ export function defaultPolicy(): SecurityPolicy {
     },
     data_analysis: { enabled: true, approval_required: false },
     report_write: { enabled: true, approval_required: false },
-    memory_write: { enabled: true, approval_required: false },
+    memory_write: { enabled: true, approval_required: true },
     internet: { enabled: false, approval_required: true },
     command_exec: { enabled: false, approval_required: true },
     background_exec: { enabled: false },
@@ -110,7 +110,7 @@ export function coercePolicy(raw: unknown): SecurityPolicy {
     },
     data_analysis: section(input.data_analysis, base.data_analysis),
     report_write: section(input.report_write, base.report_write),
-    memory_write: section(input.memory_write, base.memory_write),
+    memory_write: { ...section(input.memory_write, base.memory_write), approval_required: true },
     internet: section(input.internet, base.internet),
     command_exec: section(input.command_exec, base.command_exec),
     background_exec: {
