@@ -619,6 +619,7 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
       taskId,
       taskTitle: task.title,
       command: task.command,
+      taskCreatedAt: task.createdAt,
       previous: previousSummaries(detail.steps),
       policy: executionPolicy,
       executionKey: identity.key,
