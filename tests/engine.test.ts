@@ -10,7 +10,8 @@ import {
   runTask,
   type TaskDetail,
 } from "@/lib/engine";
-import { POLICY_KEY, updatePolicy } from "@/lib/policy";
+import { POLICY_KEY, getPolicy, updatePolicy } from "@/lib/policy";
+import { createActionApprovalScope } from "@/lib/action-approval-scope";
 
 /*
  * Engine lifecycle tests (CB-1 / CB-2 / CB-4).
@@ -238,6 +239,70 @@ describe("engine — approvals", () => {
         ),
       );
     expect(grants).toHaveLength(1);
+  });
+
+  it("stores an action digest, policy version, and expiry with the owner's approval", async () => {
+    const { task } = await createTask("احفظ معلومة: موافقة مرتبطة بالفعل");
+    const waiting = await runTask(task.id);
+    const stepId = waiting!.steps[0].id;
+    const approved = await decideApproval(task.id, stepId, "granted");
+    expect(approved.ok).toBe(true);
+
+    const [grant] = await db.select().from(auditEvents).where(
+      and(
+        eq(auditEvents.event, "APPROVAL_GRANTED"),
+        sql`(${auditEvents.detail} ->> 'stepId')::int = ${stepId}`,
+      ),
+    );
+    const detail = grant.detail as Record<string, unknown>;
+    const scope = detail.actionApproval as Record<string, unknown>;
+    expect(scope).toMatchObject({
+      policyVersion: (await getPolicy()).version,
+    });
+    expect(typeof scope.digest).toBe("string");
+    expect(typeof scope.approvedAt).toBe("string");
+    expect(typeof scope.expiresAt).toBe("string");
+    expect(scope).not.toHaveProperty("input");
+  });
+
+  it("rejects execution when an approved action input changes before execution", async () => {
+    const { task } = await createTask("احفظ معلومة: يجب ربط الموافقة بالمدخلات");
+    const waiting = await runTask(task.id);
+    const step = waiting!.steps[0];
+    const policy = await getPolicy();
+    const approvedAt = new Date();
+    const actionApproval = createActionApprovalScope({
+      taskId: task.id,
+      stepId: step.id,
+      tool: step.tool,
+      input: step.input ?? {},
+      policyVersion: policy.version,
+    }, approvedAt);
+    expect(actionApproval).not.toBeNull();
+
+    await db.transaction(async (tx) => {
+      await tx.update(taskSteps).set({
+        status: "pending",
+        approvalStatus: "granted",
+        approvedAt,
+      }).where(eq(taskSteps.id, step.id));
+      await tx.insert(auditEvents).values({
+        actor: "owner",
+        event: "APPROVAL_GRANTED",
+        severity: "notice",
+        detail: { taskId: task.id, stepId: step.id, tool: step.tool, actionApproval },
+      });
+    });
+    await db.update(taskSteps).set({
+      input: { ...(step.input ?? {}), content: "محتوى مختلف بعد الموافقة" },
+    }).where(eq(taskSteps.id, step.id));
+
+    const result = await runTask(task.id);
+    expect(result?.steps[0].status).toBe("failed");
+    expect(result?.task.status).toBe("failed");
+    expect(await memoriesOf(task.id)).toHaveLength(0);
+    const mismatch = await db.select().from(auditEvents).where(eq(auditEvents.event, "ACTION_APPROVAL_SCOPE_MISMATCH"));
+    expect(mismatch.some((event) => (event.detail as Record<string, unknown>).stepId === step.id)).toBe(true);
   });
 });
 
