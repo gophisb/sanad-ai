@@ -30,7 +30,6 @@ export async function POST(request: Request) {
   const denied = await requireOwnerApi(request);
   if (denied) return denied;
   const policy = await getPolicy();
-  if (!policy.memory_write.enabled) return deniedPolicy();
 
   let body: Record<string, unknown> = {};
   try {
@@ -52,6 +51,7 @@ export async function POST(request: Request) {
   }
 
   if (action === "supersede") {
+    if (!policy.memory_write.enabled) return deniedPolicy();
     const id = Number(body.id);
     if (!Number.isSafeInteger(id) || id < 1) {
       return Response.json({ ok: false, error: "معرّف الذاكرة القديمة غير صالح." }, { status: 400 });
@@ -120,6 +120,7 @@ export async function POST(request: Request) {
   }
 
   if (action === "pin") {
+    if (!policy.memory_write.enabled) return deniedPolicy();
     const id = Number(body.id);
     if (!Number.isSafeInteger(id) || id < 1 || typeof body.pinned !== "boolean") {
       return Response.json({ ok: false, error: "بيانات التثبيت غير صالحة" }, { status: 400 });
@@ -133,6 +134,7 @@ export async function POST(request: Request) {
   if (action !== "save") {
     return Response.json({ ok: false, error: "إجراء ذاكرة غير معروف." }, { status: 400 });
   }
+  if (!policy.memory_write.enabled) return deniedPolicy();
 
   const checked = validateMemoryContent(body.content);
   if (!checked.ok) return Response.json({ ok: false, error: checked.reason }, { status: 400 });
