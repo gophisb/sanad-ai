@@ -2,6 +2,7 @@ import { asRecord, asString, type Plan, type PlannedStep } from "@/lib/types";
 import { TOOLS, catalogForPrompt } from "@/lib/tools";
 import { listWorkspaceFiles } from "@/lib/paths";
 import { externalFetch, externalRequestDigest } from "@/lib/egress";
+import { validateToolInput } from "@/lib/tool-input-contracts";
 
 
 export type ProviderName = "openai" | "openrouter" | "groq" | "anthropic" | "gemini" | "none";
@@ -277,25 +278,26 @@ function extractJson(text: string): unknown {
 /** Validate and normalise a model-produced plan. Tools/risk come from our registry only. */
 export function validatePlan(raw: unknown, plannerLabel: string, fallbackTitle: string): Plan | null {
   const root = asRecord(raw);
-  const rawSteps = Array.isArray(root.steps) ? root.steps : [];
+  if (!Array.isArray(root.steps) || root.steps.length === 0 || root.steps.length > 8) return null;
   const steps: PlannedStep[] = [];
 
-  for (const item of rawSteps.slice(0, 8)) {
+  for (const item of root.steps) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) return null;
     const step = asRecord(item);
     const toolName = asString(step.tool);
     const spec = TOOLS[toolName];
-    if (!spec) continue;
-    const input = asRecord(step.input);
+    if (!spec) return null;
+    const validated = validateToolInput(toolName, step.input);
+    if (!validated.ok) return null;
     const title = asString(step.title).trim() || spec.title;
     steps.push({
       title: title.slice(0, 120),
       description: asString(step.description).trim().slice(0, 400) || spec.description,
       tool: spec.name,
-      input,
+      input: validated.input,
       risk: spec.risk,
     });
   }
-  if (steps.length === 0) return null;
 
   return {
     title: (asString(root.title).trim() || fallbackTitle).slice(0, 140),
