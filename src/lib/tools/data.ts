@@ -210,6 +210,7 @@ export const dataAnalyze: ToolSpec = {
   section: "data_analysis",
   alsoRequires: ["local_read"],
   inputs: ["path"],
+  retrySafety: "safe_retry",
   async run(input, ctx) {
     if (!ctx.policy.data_analysis.enabled || !ctx.policy.local_read.enabled) {
       return {
@@ -318,6 +319,7 @@ export const mailRead: ToolSpec = {
   risk: "sensitive",
   section: "local_read",
   inputs: ["query", "limit"],
+  retrySafety: "safe_retry",
   async run(input, ctx) {
     if (!ctx.policy.local_read.enabled) {
       return { ok: false, summary: "القراءة المحلية معطّلة في السياسة.", error: "local_read disabled" };
