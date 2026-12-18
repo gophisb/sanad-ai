@@ -17,6 +17,7 @@ export type ApprovedAction = {
   tool: string;
   input: ToolInput;
   policyVersion: number;
+  externalDestination?: { provider: string; host: string };
 };
 
 function canonicalJson(value: unknown): string | null {
@@ -51,6 +52,7 @@ export function createActionDigest(action: ApprovedAction): string | null {
     tool: action.tool,
     input: action.input,
     policyVersion: action.policyVersion,
+    externalDestination: action.externalDestination ?? null,
   });
   if (canonical === null) return null;
   return crypto.createHash("sha256").update(canonical, "utf8").digest("hex");
