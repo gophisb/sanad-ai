@@ -713,6 +713,7 @@ export async function decideApproval(
   decision: "granted" | "denied",
   note?: string,
   expectedExternal?: { provider: string; host: string },
+  expectedActionDigest?: string,
 ): Promise<{ ok: boolean; error?: string; task?: TaskDetail | null }> {
   const detail = await getTaskDetail(taskId);
   if (!detail) return { ok: false, error: "المهمة غير موجودة" };
@@ -781,6 +782,9 @@ export async function decideApproval(
     }, approvalTimestamp);
     if (!actionApproval) {
       return { ok: false as const, error: "تعذّر إنشاء بصمة موافقة آمنة لهذا الفعل." };
+    }
+    if (!expectedActionDigest || expectedActionDigest !== actionApproval.actionDigest) {
+      return { ok: false as const, error: "تغيّرت تفاصيل الفعل منذ عرضها؛ حدّث المهمة وراجع المدخلات الجديدة قبل الموافقة." };
     }
 
     let externalApproval: { provider: string; host: string; requestDigest: string; approvedAt: string } | undefined;
