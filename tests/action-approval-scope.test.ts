@@ -48,4 +48,15 @@ describe("action approval scope", () => {
     };
     expect(matchesActionApprovalScope(scope, reordered, approvedAt)).toBe(true);
   });
+
+  it("rejects a changed persisted approval timestamp", () => {
+    const scope = createActionApprovalScope(action, approvedAt);
+    expect(matchesActionApprovalScope(
+      scope,
+      action,
+      approvedAt,
+      new Date(approvedAt.getTime() + 1),
+    )).toBe(false);
+    expect(matchesActionApprovalScope(scope, action, approvedAt, null)).toBe(false);
+  });
 });
