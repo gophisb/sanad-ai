@@ -55,12 +55,15 @@ export const reportCreate: ToolSpec = {
   section: "report_write",
   inputs: ["title"],
   retrySafety: "reconcile_first",
-  async reconcile(_input, ctx) {
+  async reconcile(input, ctx) {
     const [row] = await db.select().from(documents)
       .where(eq(documents.idempotencyKey, ctx.executionKey)).limit(1);
     if (!row) return null;
     const actualHash = crypto.createHash("sha256").update(row.content, "utf8").digest("hex");
-    if (row.actionFingerprint !== ctx.executionFingerprint || row.taskId !== ctx.taskId) {
+    const expectedTitle = asString(input.title).trim() || ctx.taskTitle;
+    const expectedContent = asString(input.content);
+    if (row.actionFingerprint !== ctx.executionFingerprint || row.taskId !== ctx.taskId ||
+        row.title !== expectedTitle || row.content !== expectedContent) {
       return { ok: false, summary: "عُثر على تقرير سابق بهوية أو محتوى مختلف؛ أُوقفت الإعادة منعاً لإنشاء نسخة مكررة.", error: "report idempotency conflict" };
     }
     return {
@@ -97,7 +100,8 @@ export const reportCreate: ToolSpec = {
       const [row] = inserted
         ? await db.select().from(documents).where(eq(documents.id, inserted.id)).limit(1)
         : await db.select().from(documents).where(eq(documents.idempotencyKey, ctx.executionKey)).limit(1);
-      if (!row || row.actionFingerprint !== ctx.executionFingerprint || row.taskId !== ctx.taskId) {
+      if (!row || row.actionFingerprint !== ctx.executionFingerprint || row.taskId !== ctx.taskId ||
+          row.title !== title || row.content !== content) {
         return { ok: false, summary: "تعارضت هوية التقرير مع أثر موجود؛ لم تُنشأ نسخة ثانية.", error: "report idempotency conflict" };
       }
       return {
