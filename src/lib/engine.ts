@@ -406,9 +406,9 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
         asString(input.query).trim(),
         Math.min(Math.max(asNumber(input.limit, 5), 1), 10),
       );
-      if (!matchesSearchApprovalScope(
+      if (!destination || !requestDigest || !matchesSearchApprovalScope(
         approvedExternal,
-        destination ? { provider: destination.name, host: destination.host } : null,
+        { provider: destination.name, host: destination.host },
         requestDigest,
         step.approvedAt,
       )) {
