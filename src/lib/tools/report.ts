@@ -54,6 +54,21 @@ export const reportCreate: ToolSpec = {
   risk: "safe",
   section: "report_write",
   inputs: ["title"],
+  retrySafety: "reconcile_first",
+  async reconcile(_input, ctx) {
+    const [row] = await db.select().from(documents)
+      .where(eq(documents.idempotencyKey, ctx.executionKey)).limit(1);
+    if (!row) return null;
+    const actualHash = crypto.createHash("sha256").update(row.content, "utf8").digest("hex");
+    if (row.actionFingerprint !== ctx.executionFingerprint || row.taskId !== ctx.taskId) {
+      return { ok: false, summary: "عُثر على تقرير سابق بهوية أو محتوى مختلف؛ أُوقفت الإعادة منعاً لإنشاء نسخة مكررة.", error: "report idempotency conflict" };
+    }
+    return {
+      ok: true,
+      summary: `تمت مطابقة التقرير السابق «${row.title}» (#${row.id}) دون إنشاء نسخة جديدة.`,
+      data: { documentId: row.id, title: row.title, markdown: row.content, chars: row.content.length, contentHash: actualHash },
+    };
+  },
   prepareInput(input, ctx) {
     return prepareReport(input, ctx);
   },
@@ -68,19 +83,32 @@ export const reportCreate: ToolSpec = {
     }
 
     try {
-      const [row] = await db
+      const [inserted] = await db
         .insert(documents)
-        .values({ taskId: ctx.taskId, title, content })
+        .values({
+          taskId: ctx.taskId,
+          title,
+          content,
+          idempotencyKey: ctx.executionKey,
+          actionFingerprint: ctx.executionFingerprint,
+        })
+        .onConflictDoNothing({ target: documents.idempotencyKey })
         .returning({ id: documents.id });
+      const [row] = inserted
+        ? await db.select().from(documents).where(eq(documents.id, inserted.id)).limit(1)
+        : await db.select().from(documents).where(eq(documents.idempotencyKey, ctx.executionKey)).limit(1);
+      if (!row || row.actionFingerprint !== ctx.executionFingerprint || row.taskId !== ctx.taskId) {
+        return { ok: false, summary: "تعارضت هوية التقرير مع أثر موجود؛ لم تُنشأ نسخة ثانية.", error: "report idempotency conflict" };
+      }
       return {
         ok: true,
-        summary: `تم إنشاء التقرير «${title}» وحفظه (${content.split("\n").length} سطر).`,
+        summary: `تم إنشاء التقرير «${row.title}» وحفظه (${row.content.split("\n").length} سطر).`,
         data: {
-          documentId: row?.id ?? null,
-          title,
-          markdown: content,
-          chars: content.length,
-          contentHash: crypto.createHash("sha256").update(content, "utf8").digest("hex"),
+          documentId: row.id,
+          title: row.title,
+          markdown: row.content,
+          chars: row.content.length,
+          contentHash: crypto.createHash("sha256").update(row.content, "utf8").digest("hex"),
         },
       };
     } catch (error) {
