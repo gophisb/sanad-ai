@@ -362,9 +362,9 @@ export function buildLocalPlan(command: string): Plan {
       });
     } else {
       return {
-        title: `تحديد ملف البيانات: ${firstLine(command, 50)}`,
-        intent: "general",
-        summary: "لم يُحدَّد ملف بيانات واضح؛ لن يختار سند ملفاً عشوائياً أو يقرأ ملفاً غير مقصود.",
+        title: `تحليل بيانات بانتظار تحديد الملف: ${firstLine(command, 50)}`,
+        intent: "data_analysis",
+        summary: "فهم سند أن المطلوب تحليل بيانات، لكنه لم يحدد ملفاً بعينه؛ لن يقرأ ملفاً بالتخمين.",
         steps: [
           {
             title: "عرض ملفات مساحة العمل",
