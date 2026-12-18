@@ -43,6 +43,8 @@ The engine validates and persists the prepared input in `task_steps.input` befor
 
 The approval snapshot stored in the append-only `APPROVAL_GRANTED` event contains the digest and non-secret metadata only; it does not copy the action input into the audit event.
 
+A separate stable action-preview digest is returned with each awaiting-approval step. The client sends that digest with the owner's decision. Inside the row-locked approval transaction, the server recomputes the digest from the current persisted input and policy version and rejects a stale preview. This closes the gap between what the owner saw and what the server is about to approve.
+
 Approval expires after 15 minutes. The persisted step approval timestamp must match the timestamp in the snapshot.
 
 The existing external-search approval remains in place as an additional check for provider, host, request digest, and approval timestamp.
