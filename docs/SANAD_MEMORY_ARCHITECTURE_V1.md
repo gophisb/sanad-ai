@@ -1,7 +1,7 @@
 # SANAD MEMORY CORE V1
 ## وثيقة المعمارية والضوابط — مسودة مرجعية قبل التنفيذ
 
-- الحالة: Architecture proposal / Not implemented
+- الحالة: المعمارية المرجعية لـ V1؛ توجد تطبيقات جزئية على الفرع `feat/sanad-memory-core-v1-implementation` قيد CI ولم تُدمج بعد. راجع `docs/SANAD_MEMORY_CORE_V1_IMPLEMENTATION.md` للحالة التنفيذية.
 - المستودع: `gophisb/sanad-ai`
 - الفرع المرجعي عند إعداد هذه الوثيقة: `main`
 - Commit المرجعي المفحوص: `1b7cbd914f64674408f7c3f9b10f2177b8e295e1`
