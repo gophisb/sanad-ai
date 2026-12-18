@@ -88,6 +88,23 @@ function StepCard({
         </p>
       )}
 
+      {step.status === "awaiting_approval" && step.tool !== "web.search" && (
+        <details open className="mt-3 rounded-xl border border-amber-300/25 bg-amber-400/5 px-3 py-3">
+          <summary className="cursor-pointer text-[11px] font-semibold text-amber-100">
+            راجع الفعل الفعلي ومدخلاته قبل الموافقة
+          </summary>
+          <pre
+            dir="auto"
+            className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-black/30 px-3 py-2 text-[11px] leading-relaxed text-slate-100"
+          >
+            {JSON.stringify(step.input ?? {}, null, 2)}
+          </pre>
+          <p className="mt-2 text-[10px] text-amber-100/75">
+            لن ينفّذ سند الفعل إذا تغيرت هذه المدخلات أو تغير إصدار السياسة أو انتهت صلاحية الموافقة.
+          </p>
+        </details>
+      )}
+
       {step.status === "awaiting_approval" && step.tool === "web.search" && (
         <div className="mt-3 rounded-xl border border-amber-300/25 bg-amber-400/5 px-3 py-3">
           <p className="text-[11px] font-semibold text-amber-100">تفاصيل البحث قبل موافقتك</p>
