@@ -15,6 +15,7 @@ import { installedSearchConsentInfo, searchRequestDigest } from "@/lib/tools/web
 import { createSearchApprovalScope, matchesSearchApprovalScope } from "@/lib/external-approval-scope";
 import { createActionApprovalScope, createActionDigest, matchesActionApprovalScope } from "@/lib/action-approval-scope";
 import { validateToolInput } from "@/lib/tool-input-contracts";
+import { createExecutionIdentity } from "@/lib/execution-idempotency";
 import { auditGuardActive } from "@/lib/dbguard";
 import { evaluateGate } from "@/lib/gate";
 import { planTask } from "@/lib/planner";
@@ -599,30 +600,83 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
       });
     }
 
+    const identity = createExecutionIdentity(taskId, step.id, spec.name, executionInput);
+    if (!identity) {
+      const reason = "تعذّر إنشاء هوية تنفيذ ثابتة وآمنة لهذه الخطوة.";
+      await db.update(taskSteps)
+        .set({ status: "failed", error: reason, finishedAt: new Date() })
+        .where(and(eq(taskSteps.id, step.id), eq(taskSteps.status, "running")));
+      await setTaskStatus(taskId, "failed");
+      await logEventStrict("EXECUTION_IDENTITY_REJECTED", {
+        actor: "security_gate",
+        severity: "critical",
+        detail: { taskId, stepId: step.id, tool: spec.name },
+      });
+      return getTaskDetail(taskId);
+    }
+
     const ctx: ToolContext = {
       taskId,
       taskTitle: task.title,
       command: task.command,
       previous: previousSummaries(detail.steps),
       policy: executionPolicy,
+      executionKey: identity.key,
+      executionFingerprint: identity.fingerprint,
+      executionAttempt: executionStep.attempts,
       externalConsentToken,
     };
 
-    // Record intent durably before invoking any tool with possible side effects.
+    // Record intent durably before invoking or reconciling any side effect.
     await logEventStrict("TOOL_EXECUTION_STARTED", {
       actor: "owner",
       severity: "notice",
-      detail: { taskId, stepId: step.id, tool: spec.name, gateRule, risk: spec.risk },
+      detail: {
+        taskId,
+        stepId: step.id,
+        tool: spec.name,
+        gateRule,
+        risk: spec.risk,
+        executionKey: identity.key,
+        attempt: executionStep.attempts,
+      },
     });
 
     const startedAt = Date.now();
     let result: ToolResult;
     try {
-      result = await spec.run(executionInput, ctx);
+      if (executionStep.attempts > 1 && spec.retrySafety === "reconcile_first") {
+        if (!spec.reconcile) {
+          throw new Error("reconcile_first tool has no recovery implementation");
+        }
+        await logEventStrict("TOOL_RECOVERY_CHECK_STARTED", {
+          actor: "recovery_engine",
+          severity: "notice",
+          detail: { taskId, stepId: step.id, tool: spec.name, executionKey: identity.key },
+        });
+        const recovered = await spec.reconcile(executionInput, ctx);
+        await logEventStrict("TOOL_RECOVERY_CHECK_COMPLETED", {
+          actor: "recovery_engine",
+          severity: recovered?.ok === false ? "warning" : "info",
+          detail: {
+            taskId,
+            stepId: step.id,
+            tool: spec.name,
+            executionKey: identity.key,
+            recovered: recovered !== null,
+            safeToContinue: recovered === null || recovered.ok,
+          },
+        });
+        result = recovered ?? await spec.run(executionInput, ctx);
+      } else if (executionStep.attempts > 1 && spec.retrySafety === "manual_only") {
+        throw new Error("هذا الإجراء لا يسمح بإعادة المحاولة الآلية؛ يلزم تدخل ومراجعة يدوية.");
+      } else {
+        result = await spec.run(executionInput, ctx);
+      }
     } catch (error) {
       result = {
         ok: false,
-        summary: "حدث خطأ غير متوقع أثناء التنفيذ.",
+        summary: "حدث خطأ غير متوقع أثناء التنفيذ أو استعادة أثر سابق.",
         error: error instanceof Error ? error.message : "unexpected error",
       };
     }
