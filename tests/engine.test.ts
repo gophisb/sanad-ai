@@ -109,8 +109,9 @@ describe("engine — gate decisions inside the task lifecycle", () => {
     expect(afterRead.task?.steps[2].status).toBe("awaiting_approval");
     const reportStep = afterRead.task!.steps[1];
     const writeStep = afterRead.task!.steps[2];
-    expect(reportStep.input?.content).toBe(reportStep.result?.data?.markdown);
-    expect(writeStep.input?.content).toBe(reportStep.result?.data?.markdown);
+    const reportData = reportStep.result?.data as Record<string, unknown> | undefined;
+    expect(reportStep.input?.content).toBe(reportData?.markdown);
+    expect(writeStep.input?.content).toBe(reportData?.markdown);
     expect(typeof writeStep.input?.content).toBe("string");
 
     const final = await decideApproval(task.id, afterRead.task!.steps[2].id, "granted");
