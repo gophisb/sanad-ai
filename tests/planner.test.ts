@@ -53,6 +53,26 @@ describe("local Arabic planner — offline (G2/G3)", () => {
     expect(plan.note).toContain("لن أقرأ ملفاً بالتخمين");
   });
 
+  it.each([
+    ["لا تبحث في الإنترنت عن ثغرات", "web.search"],
+    ["لا تحفظ معلومة: لا أريد حفظها", "memory.save"],
+    ["لا تقرأ البريد الآن", "mail.read"],
+    ["أرسل تقريراً بالبريد", "mail.read"],
+  ])("does not turn a negated or unsupported request into %s", (command, forbiddenTool) => {
+    const plan = buildLocalPlan(command);
+    expect(plan.steps.some((step) => step.tool === forbiddenTool)).toBe(false);
+    if (command === "أرسل تقريراً بالبريد") {
+      expect(plan.note).toContain("لا يملك حالياً أداة إرسال بريد");
+    }
+  });
+
+  it("keeps local analysis available when the user explicitly excludes internet access", () => {
+    const plan = buildLocalPlan("بدون إنترنت حلل ملف المبيعات");
+    expect(plan.intent).toBe("data_analysis");
+    expect(plan.steps.map((step) => step.tool)).toContain("data.analyze");
+    expect(plan.steps.some((step) => step.tool === "web.search")).toBe(false);
+  });
+
   it("extracts the right inputs", () => {
     expect(buildLocalPlan("حلّل ملف المبيعات وأنشئ تقريراً").steps[1].input.path).toBe(
       "workspace/data/sales.csv",

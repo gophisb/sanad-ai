@@ -106,6 +106,43 @@ export function extractMailFilter(command: string): string {
 const CLARIFY_NOTE =
   "طلبك عام؛ عرضتُ محتويات مساحة العمل فقط دون قراءة أي ملف. حدّد ما تريد، مثل: «حلّل ملف المبيعات»، «قارن المبيعات حسب المنطقة»، «ابحث في الملفات عن …»، «اقرأ رسائل البريد»، أو «اعرض المهام السابقة».";
 
+/** Detect explicit negation so keywords do not turn a refusal into an action. */
+function hasNegatedWebIntent(command: string): boolean {
+  return (
+    /(?:^|\\s)(?:لا|لم|لن)\\s+(?:ابحث|تبحث|اتصل|تتصل|استخدم|تستخدم)(?:\\s|$).*(?:انترنت|ويب|جوجل|غوغل)/u.test(command) ||
+    /(?:^|\\s)(?:بدون|دون)\\s+.*(?:انترنت|ويب)(?:\\s|$)/u.test(command)
+  );
+}
+
+function hasNegatedMemorySave(command: string): boolean {
+  return /(?:^|\\s)(?:لا|لم|لن)\\s+(?:تحفظ|احفظ|تسجل|سجل|تخزن|خزن)(?:\\s|$)/u.test(command);
+}
+
+function hasNegatedMailRead(command: string): boolean {
+  return /(?:^|\\s)(?:لا|لم|لن)\\s+(?:تقرا|اقرا|تفتح|افتح)(?:\\s|$).*(?:بريد|رسائل|ايميل|صندوق)/u.test(command);
+}
+
+function requestsMailSend(command: string): boolean {
+  return mentions(command, ["ارسل", "ترسل", "ارسال", "ابعث", "بعث"]) &&
+    mentions(command, [...KEYWORDS.mail]);
+}
+
+function clarificationPlan(command: string, note: string): Plan {
+  return {
+    title: `طلب يحتاج توضيحاً: ${firstLine(command, 50)}`,
+    intent: "general",
+    summary: note,
+    steps: [{
+      title: "جرد مساحة العمل",
+      description: "عرض أسماء الملفات المتاحة فقط دون قراءة ملفات أو تنفيذ إجراء غير مدعوم.",
+      tool: "workspace.list",
+      input: {},
+    }],
+    planner: "local",
+    note,
+  };
+}
+
 /** Query for file.search: the phrase after «عن», otherwise the command minus verb and scope. */
 export function extractFileQuery(command: string): string {
   const about = command.match(/(?:^|\s)(?:عن|بخصوص|حول)\s+(.+)$/u);
@@ -191,7 +228,7 @@ export function buildLocalPlan(command: string): Plan {
     };
   }
 
-  if (mentions(normalized, [...KEYWORDS.memorySave])) {
+  if (mentions(normalized, [...KEYWORDS.memorySave]) && !hasNegatedMemorySave(normalized)) {
     const content = extractMemoryContent(command);
     steps.push({
       title: "حفظ المعلومة في الذاكرة",
@@ -306,7 +343,7 @@ export function buildLocalPlan(command: string): Plan {
     };
   }
 
-  if (mentions(normalized, [...KEYWORDS.web])) {
+  if (mentions(normalized, [...KEYWORDS.web]) && !hasNegatedWebIntent(normalized)) {
     const query = extractQuery(command);
     const destination = installedSearchDestination();
     steps.push({
@@ -327,7 +364,14 @@ export function buildLocalPlan(command: string): Plan {
     };
   }
 
-  if (mentions(normalized, [...KEYWORDS.mail])) {
+  if (requestsMailSend(normalized)) {
+    return clarificationPlan(
+      command,
+      "فهمت أنك تريد إرسال بريد، لكن سند لا يملك حالياً أداة إرسال بريد. لم أقرأ صندوق البريد ولم أرسل شيئاً.",
+    );
+  }
+
+  if (mentions(normalized, [...KEYWORDS.mail]) && !hasNegatedMailRead(normalized)) {
     const query = extractMailFilter(command);
     steps.push({
       title: "قراءة صندوق البريد المحلي",
