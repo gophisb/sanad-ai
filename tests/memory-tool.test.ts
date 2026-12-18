@@ -86,6 +86,18 @@ describe("memory tool — persistent retrieval", () => {
       },
       {
         kind: "fact",
+        content: "قرار مشروع سند معلومة مستقبلية.",
+        tags: [],
+        sourceType: "legacy",
+        confidence: 50,
+        importance: 50,
+        verificationStatus: "unverified",
+        securityClass: "internal",
+        validFrom: new Date("2099-01-01T00:00:00.000Z"),
+        recordedAt: now,
+      },
+      {
+        kind: "fact",
         content: "قرار مشروع سند تم استبداله.",
         tags: [],
         sourceType: "legacy",
@@ -107,6 +119,7 @@ describe("memory tool — persistent retrieval", () => {
     expect(items.map((item) => item.id)).not.toContain(rows[1].id);
     expect(items.map((item) => item.id)).not.toContain(rows[2].id);
     expect(items.map((item) => item.id)).not.toContain(rows[3].id);
+    expect(items.map((item) => item.id)).not.toContain(rows[4].id);
     expect(items.find((item) => item.id === rows[0].id)).toMatchObject({
       sourceType: "owner_explicit",
       verificationStatus: "owner_confirmed",
