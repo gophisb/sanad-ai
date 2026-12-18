@@ -16,6 +16,7 @@ export const fileSearch: ToolSpec = {
   risk: "sensitive",
   section: "local_read",
   inputs: ["query", "limit"],
+  retrySafety: "safe_retry",
   async run(input, ctx) {
     if (!ctx.policy.local_read.enabled) {
       return { ok: false, summary: "القراءة المحلية معطّلة في السياسة.", error: "local_read disabled" };
