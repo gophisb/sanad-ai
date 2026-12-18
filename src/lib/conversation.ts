@@ -65,6 +65,11 @@ const TASK_SIGNALS = [
   "ابحث داخل الملفات",
   "فتش في الملفات",
   "اعرض ملاحظات",
+  "راجع ملاحظات",
+  "راجع ملف",
+  "راجع ملفات",
+  "اعرض الملفات",
+  "اعرض المستندات",
   "اقرا الملف",
   "اقرأ الملف",
   "افتح الملف",
@@ -79,31 +84,6 @@ const TASK_SIGNALS = [
   "احفظ الملف",
 ];
 
-const ACTION_VERBS = [
-  "اقرا",
-  "اقرأ",
-  "اعرض",
-  "افتح",
-  "حلل",
-  "حلّل",
-  "ابحث",
-  "فتش",
-  "قارن",
-  "دقق",
-  "انشئ",
-  "أنشئ",
-  "اكتب",
-  "احفظ",
-  "لخص",
-  "احسب",
-  "استخرج",
-  "راجع",
-  "نفذ",
-  "شغل",
-  "ارسل",
-  "رتب",
-  "صنف",
-];
 
 /**
  * Conversational turns must never be converted into executable task plans.
@@ -124,7 +104,9 @@ export function isConversationalRequest(command: string): boolean {
     /[؟?]/u.test(command);
   if (questionLike) return true;
 
-  return !mentions(normalized, ACTION_VERBS);
+  // Unknown or unsupported requests stay conversational; they must not fall
+  // through to the planner's legacy workspace-scan fallback.
+  return true;
 }
 
 export function localConversationReply(command: string): string {
