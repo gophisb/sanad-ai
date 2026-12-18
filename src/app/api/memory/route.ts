@@ -4,7 +4,7 @@ import { memories } from "@/db/schema";
 import { desc, eq } from "drizzle-orm";
 import { logEvent, logEventStrict } from "@/lib/audit";
 import { getPolicy } from "@/lib/policy";
-import { validateMemoryContent } from "@/lib/memory-core";
+import { containsLikelySecret, validateMemoryContent } from "@/lib/memory-core";
 import { asString, asStringArray } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -72,13 +72,23 @@ export async function POST(request: Request) {
   const tags = asStringArray(body.tags).map((tag) => tag.trim().slice(0, 40)).filter(Boolean).slice(0, 8);
   const rationale = asString(body.rationale).trim().slice(0, 1000) || null;
   const projectKey = asString(body.projectKey).trim().slice(0, 120) || null;
+  if ([...tags, rationale ?? "", projectKey ?? ""].some(containsLikelySecret)) {
+    return Response.json({ ok: false, error: "رُفض الحفظ لأن أحد حقول المصدر أو الوسوم يشبه بيانات اعتماد سرية." }, { status: 400 });
+  }
+  const now = new Date();
+  const validFromRaw = asString(body.validFrom).trim();
+  const validUntilRaw = asString(body.validUntil).trim();
+  const validFrom = validFromRaw ? new Date(validFromRaw) : now;
+  const validUntil = validUntilRaw ? new Date(validUntilRaw) : null;
+  if (Number.isNaN(validFrom.getTime()) || (validUntil && (Number.isNaN(validUntil.getTime()) || validUntil <= validFrom))) {
+    return Response.json({ ok: false, error: "الفترة الزمنية للذكرى غير صالحة." }, { status: 400 });
+  }
 
   await logEventStrict("MEMORY_SAVE_REQUESTED", {
     actor: "owner",
     severity: "notice",
     detail: { kind, tags, channel: "owner_ui", contentLength: checked.content.length },
   });
-  const now = new Date();
   const [row] = await db.insert(memories).values({
     kind,
     content: checked.content,
@@ -91,7 +101,8 @@ export async function POST(request: Request) {
     importance: 70,
     verificationStatus: "owner_confirmed",
     securityClass: "internal",
-    validFrom: now,
+    validFrom,
+    validUntil,
     recordedAt: now,
   }).returning({ id: memories.id });
   await logEvent("MEMORY_SAVED_BY_OWNER", {
