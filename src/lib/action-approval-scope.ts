@@ -5,6 +5,7 @@ export const ACTION_APPROVAL_TTL_MS = 15 * 60 * 1000;
 
 export type ActionApprovalScope = {
   digest: string;
+  actionDigest: string;
   policyVersion: number;
   approvedAt: string;
   expiresAt: string;
@@ -43,6 +44,18 @@ function canonicalJson(value: unknown): string | null {
   return null;
 }
 
+export function createActionDigest(action: ApprovedAction): string | null {
+  const canonical = canonicalJson({
+    taskId: action.taskId,
+    stepId: action.stepId,
+    tool: action.tool,
+    input: action.input,
+    policyVersion: action.policyVersion,
+  });
+  if (canonical === null) return null;
+  return crypto.createHash("sha256").update(canonical, "utf8").digest("hex");
+}
+
 function digestFor(action: ApprovedAction, approvedAt: string, expiresAt: string): string | null {
   const canonical = canonicalJson({
     taskId: action.taskId,
@@ -70,9 +83,11 @@ export function createActionApprovalScope(
   const approvedAtIso = approvedAt.toISOString();
   const expiresAtIso = new Date(approvedAt.getTime() + ACTION_APPROVAL_TTL_MS).toISOString();
   const digest = digestFor(action, approvedAtIso, expiresAtIso);
-  if (!digest) return null;
+  const actionDigest = createActionDigest(action);
+  if (!digest || !actionDigest) return null;
   return {
     digest,
+    actionDigest,
     policyVersion: action.policyVersion,
     approvedAt: approvedAtIso,
     expiresAt: expiresAtIso,
@@ -88,6 +103,7 @@ export function matchesActionApprovalScope(
   if (typeof scope !== "object" || scope === null || Array.isArray(scope)) return false;
   const candidate = scope as Partial<ActionApprovalScope>;
   if (typeof candidate.digest !== "string" ||
+      typeof candidate.actionDigest !== "string" ||
       !Number.isSafeInteger(candidate.policyVersion) ||
       typeof candidate.approvedAt !== "string" ||
       typeof candidate.expiresAt !== "string") return false;
@@ -102,5 +118,9 @@ export function matchesActionApprovalScope(
   if (now.getTime() >= expiresAt.getTime() || now.getTime() < approvedAt.getTime()) return false;
 
   const expected = digestFor(action, candidate.approvedAt, candidate.expiresAt);
-  return expected !== null && expected === candidate.digest;
+  const expectedActionDigest = createActionDigest(action);
+  return expected !== null &&
+    expectedActionDigest !== null &&
+    expected === candidate.digest &&
+    expectedActionDigest === candidate.actionDigest;
 }
