@@ -21,7 +21,7 @@ const STRINGS = (maxItems: number, itemMaxLength: number, required = false): Str
 export const TOOL_INPUT_CONTRACTS: Record<string, Contract> = {
   "workspace.list": {},
   "file.read": { path: STRING(500) },
-  "file.write": { path: STRING(500), content: STRING(524_288, false, false) },
+  "file.write": { path: STRING(500), content: STRING(10_485_760, false, false) },
   "project.audit": {},
   "data.analyze": { path: STRING(500) },
   "mail.read": {
@@ -29,7 +29,7 @@ export const TOOL_INPUT_CONTRACTS: Record<string, Contract> = {
     query: STRING(1_000, false, false),
     limit: INTEGER(1, 50),
   },
-  "report.create": { title: STRING(140, false, false) },
+  "report.create": { title: STRING(140, false, false), content: STRING(10_485_760, false, false) },
   "memory.save": {
     content: STRING(4_000),
     kind: { type: "string", required: false, maxLength: 20, nonEmpty: true },
