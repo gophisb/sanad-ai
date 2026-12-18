@@ -43,4 +43,16 @@ describe("executable tool input contracts", () => {
       steps: [{ tool: "file.read", input: { path: "workspace/a.txt" } }],
     }, "test", "fallback")?.steps).toHaveLength(1);
   });
+  it("requires an explicit retry-safety policy for every registered tool", () => {
+    for (const tool of Object.values(TOOLS)) {
+      expect(["safe_retry", "reconcile_first", "manual_only"]).toContain(tool.retrySafety);
+      if (tool.retrySafety === "reconcile_first") {
+        expect(typeof tool.reconcile).toBe("function");
+      }
+    }
+    expect(TOOLS["file.write"]?.retrySafety).toBe("reconcile_first");
+    expect(TOOLS["memory.save"]?.retrySafety).toBe("reconcile_first");
+    expect(TOOLS["report.create"]?.retrySafety).toBe("reconcile_first");
+  });
+
 });
