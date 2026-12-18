@@ -73,6 +73,10 @@ export type ToolVerification = {
   evidence?: Record<string, unknown>;
 };
 
+export type ToolInputPreparation =
+  | { ok: true; input: ToolInput }
+  | { ok: false; error: string };
+
 export type ToolSpec = {
   name: string;
   title: string;
@@ -87,6 +91,8 @@ export type ToolSpec = {
   inputs: string[];
   /** Set for durable side effects that must be read back before success is recorded. */
   requiresVerification?: boolean;
+  /** Materialize all context-derived action data before approval and persist it as input. */
+  prepareInput?: (input: ToolInput, ctx: ToolContext) => ToolInputPreparation;
   verify?: (input: ToolInput, ctx: ToolContext, result: ToolResult) => Promise<ToolVerification>;
   run: (input: ToolInput, ctx: ToolContext) => Promise<ToolResult>;
 };
