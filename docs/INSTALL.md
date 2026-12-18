@@ -87,16 +87,16 @@ proot-distro login ubuntu --termux-home -- bash -lc 'cd ~/commander-ai && COMMAN
 - **الدور منخفض الصلاحيات (موصى به):** التطبيق يكتب ويقرأ، لكنه لا يستطيع تعديل سجل التدقيق أو تعطيل حمايته:
 
 ```bash
-OWNER_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/app_db \
-APP_ROLE=commander_app APP_PASSWORD='كلمة-مرور-طويلة-عشوائية-16+' \
-node scripts/db/least-privilege.mjs
-# ثم في .env:
+export OWNER_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/app_db
+APP_ROLE=commander_app APP_PASSWORD='كلمة-مرور-طويلة-عشوائية-16+' node scripts/db/least-privilege.mjs
+# طبّق تغييرات المخطط بدور المالك:
+DATABASE_URL="$OWNER_DATABASE_URL" npx drizzle-kit push
+# ثم في .env اترك اتصال التطبيق منخفض الصلاحيات:
 # DATABASE_URL=postgresql://commander_app:...@127.0.0.1:5432/app_db
+unset OWNER_DATABASE_URL
 ```
 
-  شغّل تحديث المخطط بدور مالك القاعدة فقط، لا بدور التطبيق. عند استخدام دور منخفض الصلاحيات، مرّر اتصال المالك مؤقتاً:
-  `DATABASE_URL="$OWNER_DATABASE_URL" npx drizzle-kit push`
-  ثم اترك `DATABASE_URL` في `.env` على دور التطبيق عند تشغيل الخادم.
+لا تشغّل تحديث المخطط بدور التطبيق؛ اترك `DATABASE_URL` في `.env` على دور التطبيق عند تشغيل الخادم.
 
 ## 4. التحقق من الحزمة وسجل التدقيق
 
