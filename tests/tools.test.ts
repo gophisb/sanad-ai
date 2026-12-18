@@ -85,6 +85,27 @@ describe("file tools", () => {
     expect(fs.readFileSync(path.join(ROOT, "workspace/notes.md"), "utf8")).not.toBe("x");
   });
 
+  it("file.write reconciles a matching file and refuses to overwrite a conflict on retry", async () => {
+    if (!fileWrite.reconcile) throw new Error("file.write reconciliation is required");
+    const target = "workspace/outputs/recovery-check.md";
+    const abs = path.join(ROOT, target);
+    const recoveryContext = { ...ctx(), executionKey: "test:recovery:file", executionAttempt: 2 };
+    fs.writeFileSync(abs, "# recovered\\n");
+    const recovered = await fileWrite.reconcile(
+      { path: target, content: "# recovered\\n" },
+      recoveryContext,
+    );
+    expect(recovered?.ok).toBe(true);
+    expect(fs.readFileSync(abs, "utf8")).toBe("# recovered\\n");
+
+    const conflict = await fileWrite.reconcile(
+      { path: target, content: "# changed\\n" },
+      recoveryContext,
+    );
+    expect(conflict?.ok).toBe(false);
+    expect(fs.readFileSync(abs, "utf8")).toBe("# recovered\\n");
+  });
+
   it("workspace.list is refused when local reads are disabled", async () => {
     expect((await workspaceList.run({}, ctx())).ok).toBe(true);
     const refused = await workspaceList.run(
