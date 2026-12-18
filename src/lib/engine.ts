@@ -68,7 +68,16 @@ export async function getTaskDetail(id: number): Promise<TaskDetail | null> {
     task,
     steps: steps.map((step) =>
       step.tool === "web.search" && step.status === "awaiting_approval"
-        ? { ...step, approvalDestination: searchDestination }
+        ? {
+            ...step,
+            approvalDestination: searchDestination
+              ? {
+                  provider: searchDestination.name,
+                  label: searchDestination.label,
+                  host: searchDestination.host,
+                }
+              : null,
+          }
         : step,
     ),
     documents: docs,
