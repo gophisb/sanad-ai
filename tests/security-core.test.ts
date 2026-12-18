@@ -119,6 +119,7 @@ describe("policy — owner-controlled, coerced, versioned", () => {
     expect(policy.cloud_model.approval_required).toBe(true);
     expect(policy.background_exec.enabled).toBe(false);
     expect(policy.local_read.approval_required).toBe(true);
+    expect(policy.memory_write).toMatchObject({ enabled: true, approval_required: true });
     expect(policy.project_inspect).toMatchObject({ enabled: true, approval_required: true });
   });
 
@@ -134,10 +135,12 @@ describe("policy — owner-controlled, coerced, versioned", () => {
       owner_authority: "model",
       internet: { enabled: "yes" },
       local_read: { max_bytes: -5 },
+      memory_write: { enabled: true, approval_required: false },
     });
     expect(policy.owner_authority).toBe("exclusive");
     expect(policy.internet.enabled).toBe(false);
     expect(policy.local_read.max_bytes).toBe(262_144);
+    expect(policy.memory_write.approval_required).toBe(true);
   });
 
   it("updates are versioned and audited", async () => {
