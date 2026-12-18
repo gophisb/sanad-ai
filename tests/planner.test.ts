@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { validatePlan } from "@/lib/llm";
 import { buildLocalPlan, extractMailFilter } from "@/lib/planner";
+import { validateToolInput } from "@/lib/tool-input-contracts";
 
 describe("local Arabic planner — offline (G2/G3)", () => {
   it.each([
@@ -23,6 +24,26 @@ describe("local Arabic planner — offline (G2/G3)", () => {
     const plan = buildLocalPlan(command);
     expect(plan.intent).toBe(intent);
     expect(plan.steps.map((step) => step.tool)).toEqual(expectedTools);
+  });
+
+  it("emits inputs accepted by the executable contracts for representative local plans", () => {
+    const commands = [
+      "اقرأ رسائل البريد ولخّصها في تقرير",
+      "حلّل ملف المبيعات وأنشئ تقريراً",
+      "أجرِ تدقيقاً هندسياً للمشروع",
+      "احفظ معلومة: أفضّل التقارير المختصرة",
+      "ماذا تتذكر؟",
+      "ماذا تتذكر عن التقارير؟",
+      "ابحث في الإنترنت عن أحدث إصدارات Next.js",
+      "قارن بيانات الموظفين",
+      "اعرض ملاحظات المشروع",
+    ];
+    for (const command of commands) {
+      const plan = buildLocalPlan(command);
+      for (const step of plan.steps) {
+        expect(validateToolInput(step.tool, step.input).ok, `${command} → ${step.tool}`).toBe(true);
+      }
+    }
   });
 
   it("extracts the right inputs", () => {
