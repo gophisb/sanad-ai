@@ -11,6 +11,7 @@ export type StepJson = {
   risk: string;
   input: Record<string, unknown> | null;
   approvalDestination?: { provider: string; label: string; host: string } | null;
+  approvalPreviewDigest?: string | null;
   status: string;
   approvalStatus: string;
   approvalNote: string | null;
