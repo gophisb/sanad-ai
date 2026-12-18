@@ -1,7 +1,7 @@
 import { requireOwnerApi } from "@/lib/auth";
 import { db } from "@/db";
 import { memories } from "@/db/schema";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { logEvent, logEventStrict } from "@/lib/audit";
 import { getPolicy } from "@/lib/policy";
 import { containsLikelySecret, sanitizeMemoryForDisplay, validateMemoryContent } from "@/lib/memory-core";
@@ -48,6 +48,71 @@ export async function POST(request: Request) {
     await logEventStrict("MEMORY_DELETE_REQUESTED", { actor: "owner", severity: "notice", detail: { id, channel: "owner_ui" } });
     const deleted = await db.delete(memories).where(eq(memories.id, id)).returning({ id: memories.id });
     await logEvent("MEMORY_DELETED", { actor: "owner", severity: "notice", detail: { id, existed: deleted.length > 0 } });
+    return Response.json({ ok: true, memories: await listMemories() });
+  }
+
+  if (action === "supersede") {
+    const id = Number(body.id);
+    if (!Number.isSafeInteger(id) || id < 1) {
+      return Response.json({ ok: false, error: "معرّف الذاكرة القديمة غير صالح." }, { status: 400 });
+    }
+    const checked = validateMemoryContent(body.content);
+    if (!checked.ok) return Response.json({ ok: false, error: checked.reason }, { status: 400 });
+    const oldRows = await db.select().from(memories).where(eq(memories.id, id)).limit(1);
+    const old = oldRows[0];
+    if (!old) return Response.json({ ok: false, error: "عنصر الذاكرة غير موجود." }, { status: 404 });
+    if (old.supersededBy !== null) {
+      return Response.json({ ok: false, error: "هذا العنصر استُبدل مسبقاً." }, { status: 409 });
+    }
+
+    const rationale = asString(body.rationale).trim().slice(0, 1000) || old.rationale || null;
+    const projectKey = asString(body.projectKey, old.projectKey ?? "").trim().slice(0, 120) || null;
+    const tags = asStringArray(body.tags).map((tag) => tag.trim().slice(0, 40)).filter(Boolean).slice(0, 8);
+    if ([...tags, rationale ?? "", projectKey ?? ""].some(containsLikelySecret)) {
+      return Response.json({ ok: false, error: "رُفض الاستبدال لأن أحد حقول المصدر أو الوسوم يشبه بيانات اعتماد سرية." }, { status: 400 });
+    }
+
+    const now = new Date();
+    await logEventStrict("MEMORY_SUPERSEDE_REQUESTED", {
+      actor: "owner",
+      severity: "notice",
+      detail: { oldId: id, kind: old.kind, channel: "owner_ui", contentLength: checked.content.length },
+    });
+    await logEventStrict("MEMORY_SUPERSEDE_OWNER_CONFIRMED", {
+      actor: "owner",
+      severity: "notice",
+      detail: { oldId: id, channel: "owner_ui" },
+    });
+
+    const newId = await db.transaction(async (tx) => {
+      const [created] = await tx.insert(memories).values({
+        kind: old.kind,
+        content: checked.content,
+        tags: tags.length ? tags : old.tags,
+        sourceType: "owner_explicit",
+        sourceRef: `memory:${id}`,
+        rationale,
+        projectKey,
+        confidence: 100,
+        importance: old.importance,
+        verificationStatus: "owner_confirmed",
+        securityClass: "internal",
+        validFrom: now,
+        recordedAt: now,
+      }).returning({ id: memories.id });
+      const [updated] = await tx.update(memories)
+        .set({ supersededBy: created.id, validUntil: now })
+        .where(and(eq(memories.id, id), isNull(memories.supersededBy)))
+        .returning({ id: memories.id });
+      if (!updated) throw new Error("تعذّر استبدال الذاكرة: ربما عُدّلت في طلب متزامن.");
+      return created.id;
+    });
+
+    await logEvent("MEMORY_SUPERSEDED", {
+      actor: "owner",
+      severity: "notice",
+      detail: { oldId: id, newId },
+    });
     return Response.json({ ok: true, memories: await listMemories() });
   }
 
