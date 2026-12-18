@@ -320,7 +320,8 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
       return getTaskDetail(taskId);
     }
 
-    // Validate the persisted action contract before policy evaluation or execution.
+    // Resolve current policy and validate the persisted input before preparation.
+    const policy = await getPolicy();
     const validatedInput = validateToolInput(step.tool, step.input ?? {});
     if (!validatedInput.ok) {
       const reason = `مدخلات الأداة غير صالحة: ${validatedInput.error}`;
@@ -336,9 +337,52 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
       return getTaskDetail(taskId);
     }
 
+    let input = validatedInput.input;
+    if (spec.prepareInput) {
+      const prepared = spec.prepareInput(input, {
+        taskId,
+        taskTitle: task.title,
+        command: task.command,
+        previous: previousSummaries(detail.steps),
+        policy,
+      });
+      if (!prepared.ok) {
+        await db.update(taskSteps)
+          .set({ status: "failed", error: prepared.error, finishedAt: new Date() })
+          .where(and(eq(taskSteps.id, step.id), eq(taskSteps.status, "pending")));
+        await setTaskStatus(taskId, "failed");
+        await logEvent("TOOL_INPUT_PREPARATION_FAILED", {
+          actor: "security_gate",
+          severity: "critical",
+          detail: { taskId, stepId: step.id, tool: spec.name, error: prepared.error },
+        });
+        return getTaskDetail(taskId);
+      }
+      const preparedValidation = validateToolInput(step.tool, prepared.input);
+      if (!preparedValidation.ok) {
+        const reason = `العقد المُجهّز للأداة غير صالح: ${preparedValidation.error}`;
+        await db.update(taskSteps)
+          .set({ status: "failed", error: reason, finishedAt: new Date() })
+          .where(and(eq(taskSteps.id, step.id), eq(taskSteps.status, "pending")));
+        await setTaskStatus(taskId, "failed");
+        await logEvent("TOOL_PREPARED_INPUT_REJECTED", {
+          actor: "security_gate",
+          severity: "critical",
+          detail: { taskId, stepId: step.id, tool: spec.name, reason: preparedValidation.error },
+        });
+        return getTaskDetail(taskId);
+      }
+      input = preparedValidation.input;
+      if (JSON.stringify(input) !== JSON.stringify(step.input ?? {})) {
+        const persisted = await db.update(taskSteps)
+          .set({ input })
+          .where(and(eq(taskSteps.id, step.id), eq(taskSteps.status, "pending")))
+          .returning({ id: taskSteps.id });
+        if (persisted.length === 0) return getTaskDetail(taskId);
+      }
+    }
+
     // The gate is ALWAYS evaluated against the current policy — even for approved steps.
-    const policy = await getPolicy();
-    const input = validatedInput.input;
     const gate = evaluateGate(spec, input, policy);
     const approved = step.approvalStatus === "granted";
 
