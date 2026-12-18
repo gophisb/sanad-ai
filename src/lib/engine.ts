@@ -13,6 +13,7 @@ import { logEvent, logEventStrict } from "@/lib/audit";
 import { issueExternalConsent } from "@/lib/external-consent";
 import { installedSearchConsentInfo, searchRequestDigest } from "@/lib/tools/web";
 import { createSearchApprovalScope, matchesSearchApprovalScope } from "@/lib/external-approval-scope";
+import { auditGuardActive } from "@/lib/dbguard";
 import { evaluateGate } from "@/lib/gate";
 import { planTask } from "@/lib/planner";
 import { getPolicy } from "@/lib/policy";
@@ -614,26 +615,34 @@ export async function decideApproval(
     return { ok: true, task: await getTaskDetail(taskId) };
   }
 
-  const updated = await db
-    .update(taskSteps)
-    .set({
-      approvalStatus: "granted",
-      status: "pending",
-      approvalNote: cleanNote,
-      approvedAt: approvalTimestamp,
-      error: null,
-    })
-    .where(awaiting)
-    .returning({ id: taskSteps.id });
-  if (updated.length === 0) return { ok: false, error: NOT_AWAITING };
-  await logEventStrict("APPROVAL_GRANTED", {
-    actor: "owner",
-    severity: "notice",
-    detail: {
-      taskId, stepId, tool: step.tool, note: cleanNote,
-      ...(externalApproval ? { externalApproval } : {}),
-    },
+  if (!(await auditGuardActive())) {
+    throw new Error("Append-only audit guard is not active; sensitive operation blocked");
+  }
+  const grantApplied = await db.transaction(async (tx) => {
+    const updated = await tx
+      .update(taskSteps)
+      .set({
+        approvalStatus: "granted",
+        status: "pending",
+        approvalNote: cleanNote,
+        approvedAt: approvalTimestamp,
+        error: null,
+      })
+      .where(awaiting)
+      .returning({ id: taskSteps.id });
+    if (updated.length === 0) return false;
+    await tx.insert(auditEvents).values({
+      actor: "owner",
+      event: "APPROVAL_GRANTED",
+      severity: "notice",
+      detail: {
+        taskId, stepId, tool: step.tool, note: cleanNote,
+        ...(externalApproval ? { externalApproval } : {}),
+      },
+    });
+    return true;
   });
+  if (!grantApplied) return { ok: false, error: NOT_AWAITING };
 
   const fresh = await getTaskDetail(taskId);
   if (!fresh || fresh.task.status === "paused" || TERMINAL.has(fresh.task.status)) {
