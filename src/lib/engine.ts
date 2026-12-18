@@ -77,13 +77,17 @@ export async function getTaskDetail(id: number): Promise<TaskDetail | null> {
     steps: steps.map((step) => {
       const awaiting = step.status === "awaiting_approval";
       const validated = awaiting ? validateToolInput(step.tool, step.input ?? {}) : null;
-      const approvalPreviewDigest = awaiting && approvalPolicy && validated?.ok
+      const destinationReady = step.tool !== "web.search" || searchDestination !== null;
+      const approvalPreviewDigest = awaiting && approvalPolicy && validated?.ok && destinationReady
         ? createActionDigest({
             taskId: task.id,
             stepId: step.id,
             tool: step.tool,
             input: validated.input,
             policyVersion: approvalPolicy.version,
+            ...(step.tool === "web.search" && searchDestination
+              ? { externalDestination: { provider: searchDestination.name, host: searchDestination.host } }
+              : {}),
           })
         : null;
       return {
