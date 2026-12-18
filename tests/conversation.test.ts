@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+import { isConversationalRequest, localConversationReply } from "@/lib/conversation";
+
+describe("conversation routing", () => {
+  it("routes greetings and self-introduction requests to conversation", () => {
+    expect(
+      isConversationalRequest(
+        "رسالة مرحباً سند. عرّف بنفسك في جملتين، واذكر ما المهام التي تستطيع مساعدتي فيها.",
+      ),
+    ).toBe(true);
+    expect(isConversationalRequest("السلام عليكم، كيف حالك؟")).toBe(true);
+    expect(isConversationalRequest("ما عاصمة الجزائر؟")).toBe(true);
+  });
+
+  it("keeps explicit operational requests on the task engine", () => {
+    expect(isConversationalRequest("اقرأ رسائل البريد ولخّصها في تقرير")).toBe(false);
+    expect(isConversationalRequest("ما آخر الإيميلات؟")).toBe(false);
+    expect(isConversationalRequest("حلّل ملف المبيعات وأنشئ تقريراً")).toBe(false);
+    expect(isConversationalRequest("اعرض ملاحظات المشروع")).toBe(false);
+    expect(isConversationalRequest("ابحث في الإنترنت عن أحدث إصدارات Next.js")).toBe(false);
+  });
+
+  it("answers capability questions locally without implying tool execution", () => {
+    const reply = localConversationReply(
+      "عرّف بنفسك واذكر ما المهام التي تستطيع مساعدتي فيها",
+    );
+    expect(reply).toContain("أنا سند");
+    expect(reply).toContain("موافقتك");
+    expect(reply).toContain("لا يملك صلاحية تنفيذ الأدوات");
+  });
+});
