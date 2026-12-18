@@ -75,7 +75,8 @@ New or expanded tests cover:
 - Representative local planner outputs against executable contracts.
 - Canonical digest stability independent of object-key order.
 - Rejection when tool, task, step, input, policy version, expiry, or persisted approval timestamp changes.
-- Creation of action snapshots through the owner approval path.
+- Creation of action snapshots through the owner approval path, matching the digest shown with the approval preview.
+- Rejection of a stale UI preview when persisted action input changes before the owner clicks approve.
 - Rejection before side effects when an approved memory-write input is changed.
 - Materialization of report and file content before the file-write approval is shown.
 
