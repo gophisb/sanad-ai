@@ -402,11 +402,55 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
     if (claimed.length === 0) return getTaskDetail(taskId);
     if (task.status !== "running") await setTaskStatus(taskId, "running");
 
-    let externalConsentToken: string | undefined;
-    if (spec.name === "web.search") {
-      if (step.approvalStatus !== "granted" || !step.approvedAt) {
-        throw new Error("لا توجد موافقة مالك موثقة لهذه العملية الخارجية.");
-      }
+    // Re-read the claimed row and policy immediately before execution. The data
+    // approved by the owner must still be the exact data passed to the tool.
+    const [executionStep] = await db.select().from(taskSteps)
+      .where(and(eq(taskSteps.id, step.id), eq(taskSteps.status, "running")))
+      .limit(1);
+    const executionPolicy = await getPolicy();
+    if (!executionStep) {
+      await setTaskStatus(taskId, "failed");
+      return getTaskDetail(taskId);
+    }
+    const executionValidation = validateToolInput(spec.name, executionStep.input ?? {});
+    if (!executionValidation.ok) {
+      const reason = `مدخلات الأداة تغيرت أو أصبحت غير صالحة قبل التنفيذ: ${executionValidation.error}`;
+      await db.update(taskSteps)
+        .set({ status: "failed", error: reason, finishedAt: new Date() })
+        .where(and(eq(taskSteps.id, step.id), eq(taskSteps.status, "running")));
+      await setTaskStatus(taskId, "failed");
+      await logEvent("TOOL_INPUT_REJECTED_BEFORE_EXECUTION", {
+        actor: "security_gate",
+        severity: "critical",
+        detail: { taskId, stepId: step.id, tool: spec.name, reason: executionValidation.error },
+      });
+      return getTaskDetail(taskId);
+    }
+    const executionInput = executionValidation.input;
+    const executionGate = evaluateGate(spec, executionInput, executionPolicy);
+    if (executionGate.decision === "deny") {
+      await db.update(taskSteps)
+        .set({ status: "blocked", error: executionGate.reason, gateRule: executionGate.rule, finishedAt: new Date() })
+        .where(and(eq(taskSteps.id, step.id), eq(taskSteps.status, "running")));
+      await setTaskStatus(taskId, "blocked");
+      await logEvent("POLICY_DENIED_BEFORE_EXECUTION", {
+        actor: "security_gate",
+        severity: "critical",
+        detail: { taskId, stepId: step.id, tool: spec.name, rule: executionGate.rule },
+      });
+      return getTaskDetail(taskId);
+    }
+
+    let approvalDetail: Record<string, unknown> = {};
+    const approvalRequiredNow = executionGate.decision === "require_approval";
+    if (approvalRequiredNow && executionStep.approvalStatus !== "granted") {
+      await db.update(taskSteps)
+        .set({ status: "awaiting_approval", approvalStatus: "pending", error: null })
+        .where(and(eq(taskSteps.id, step.id), eq(taskSteps.status, "running")));
+      await setTaskStatus(taskId, "awaiting_approval");
+      return getTaskDetail(taskId);
+    }
+    if (executionStep.approvalStatus === "granted" || approvalRequiredNow) {
       const approvalEvents = await db
         .select({ detail: auditEvents.detail })
         .from(auditEvents)
@@ -417,18 +461,49 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
         ))
         .orderBy(desc(auditEvents.id))
         .limit(1);
-      const approvalDetail = asRecord(approvalEvents[0]?.detail);
+      approvalDetail = asRecord(approvalEvents[0]?.detail);
+      const approvedAction = approvalDetail.actionApproval;
+      const actionMatches = matchesActionApprovalScope(
+        approvedAction,
+        {
+          taskId,
+          stepId: step.id,
+          tool: spec.name,
+          input: executionInput,
+          policyVersion: executionPolicy.version,
+        },
+      );
+      if (!actionMatches) {
+        const reason = "تغيّر الفعل أو مدخلاته أو السياسة منذ موافقة المالك، أو انتهت صلاحية الموافقة؛ يلزم اعتماد جديد.";
+        await db.update(taskSteps)
+          .set({ status: "failed", approvalStatus: "pending", approvedAt: null, error: reason, finishedAt: new Date() })
+          .where(and(eq(taskSteps.id, step.id), eq(taskSteps.status, "running")));
+        await setTaskStatus(taskId, "failed");
+        await logEvent("ACTION_APPROVAL_SCOPE_MISMATCH", {
+          actor: "security_gate",
+          severity: "critical",
+          detail: { taskId, stepId: step.id, tool: spec.name, policyVersion: executionPolicy.version },
+        });
+        return getTaskDetail(taskId);
+      }
+    }
+
+    let externalConsentToken: string | undefined;
+    if (spec.name === "web.search") {
+      if (executionStep.approvalStatus !== "granted" || !executionStep.approvedAt) {
+        throw new Error("لا توجد موافقة مالك موثقة لهذه العملية الخارجية.");
+      }
       const approvedExternal = asRecord(approvalDetail.externalApproval);
       const destination = installedSearchConsentInfo();
       const requestDigest = searchRequestDigest(
-        asString(input.query).trim(),
-        Math.min(Math.max(asNumber(input.limit, 5), 1), 10),
+        asString(executionInput.query).trim(),
+        Math.min(Math.max(asNumber(executionInput.limit, 5), 1), 10),
       );
       if (!destination || !requestDigest || !matchesSearchApprovalScope(
         approvedExternal,
         { provider: destination.name, host: destination.host },
         requestDigest,
-        step.approvedAt,
+        executionStep.approvedAt,
       )) {
         const reason = "تغيّرت وجهة البحث أو بياناته منذ الموافقة؛ يلزم طلب موافقة جديدة.";
         await db.update(taskSteps)
@@ -447,7 +522,7 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
         provider: destination.name,
         host: destination.host,
         requestDigest,
-        metadata: { taskId, stepId: step.id, approvedAt: step.approvedAt.toISOString() },
+        metadata: { taskId, stepId: step.id, approvedAt: executionStep.approvedAt.toISOString() },
       });
     }
 
@@ -456,7 +531,7 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
       taskTitle: task.title,
       command: task.command,
       previous: previousSummaries(detail.steps),
-      policy,
+      policy: executionPolicy,
       externalConsentToken,
     };
 
@@ -470,7 +545,7 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
     const startedAt = Date.now();
     let result: ToolResult;
     try {
-      result = await spec.run(input, ctx);
+      result = await spec.run(executionInput, ctx);
     } catch (error) {
       result = {
         ok: false,
@@ -489,7 +564,7 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
           severity: "notice",
           detail: { taskId, stepId: step.id, tool: spec.name },
         });
-        verification = await spec.verify(input, ctx, result);
+        verification = await spec.verify(executionInput, ctx, result);
         await logEventStrict("TOOL_VERIFICATION_COMPLETED", {
           actor: "verification_engine",
           severity: verification.ok ? "info" : "warning",
