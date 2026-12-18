@@ -12,7 +12,16 @@ const ROOT = process.env.COMMANDER_ROOT as string;
 function ctx(mutate?: (policy: SecurityPolicy) => void): ToolContext {
   const policy = defaultPolicy();
   mutate?.(policy);
-  return { taskId: 0, taskTitle: "اختبار", command: "اختبار", previous: [], policy };
+  return {
+    taskId: 1,
+    taskTitle: "اختبار",
+    command: "اختبار",
+    previous: [],
+    policy,
+    executionKey: "test:1:1",
+    executionFingerprint: "test-fingerprint",
+    executionAttempt: 1,
+  };
 }
 
 describe("file tools", () => {
