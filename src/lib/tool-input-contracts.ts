@@ -35,13 +35,13 @@ export const TOOL_INPUT_CONTRACTS: Record<string, Contract> = {
     kind: { type: "string", required: false, maxLength: 20, nonEmpty: true },
     tags: STRINGS(8, 64),
   },
-  "memory.recall": { query: STRING(1_000), limit: INTEGER(1, 25) },
+  "memory.recall": { query: STRING(1_000, false, false), limit: INTEGER(1, 25) },
   "web.search": { query: STRING(1_000), limit: INTEGER(1, 10) },
   "file.search": { query: STRING(1_000), limit: INTEGER(1, 100) },
   "data.compare": {
     path: STRING(500),
-    groupBy: STRING(120, false),
-    metric: STRING(120, false),
+    groupBy: STRING(120, false, false),
+    metric: STRING(120, false, false),
   },
   "task.list": { limit: INTEGER(1, 50) },
 };
