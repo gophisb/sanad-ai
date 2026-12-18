@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { memories } from "@/db/schema";
-import { and, desc, gt, ilike, isNull, or } from "drizzle-orm";
+import { and, desc, gt, ilike, isNull, lte, or } from "drizzle-orm";
 import { containsLikelySecret, memorySearchTerms, rankMemoryRows, validateMemoryContent } from "@/lib/memory-core";
 import { asNumber, asString, asStringArray, type ToolSpec } from "@/lib/types";
 
@@ -94,9 +94,11 @@ export const memoryRecall: ToolSpec = {
     const limit = Math.min(Math.max(asNumber(input.limit, 8), 1), 25);
     try {
       const { terms } = memorySearchTerms(query);
+      const now = new Date();
       const active = [
         isNull(memories.supersededBy),
-        or(isNull(memories.validUntil), gt(memories.validUntil, new Date())),
+        lte(memories.validFrom, now),
+        or(isNull(memories.validUntil), gt(memories.validUntil, now)),
       ];
       const textMatch = terms.length
         ? or(...terms.flatMap((term) => [
