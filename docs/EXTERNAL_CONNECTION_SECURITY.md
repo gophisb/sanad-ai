@@ -35,6 +35,12 @@ A random 256-bit consent token is issued for 60 seconds and stored by its SHA-25
 
 Strict audit records cover consent issuance, consumption/rejection, connection start, completion and failure. They contain provider/host and safe metadata, never the token, API keys or raw request content. If a strict audit write fails, the gateway does not send the request.
 
+## Search approval scope binding
+
+For `web.search`, the pending approval view resolves the configured provider identity and exact destination host on the server and displays them with the query and result limit. The approval request returns the displayed provider and host as expected values; the server compares them with its current provider configuration and independently computes the exact outbound request digest. A successful owner approval records a snapshot containing provider ID, destination host, request digest and the approval timestamp in the strict audit event. Immediately before issuing the egress consent token, the engine compares the current provider, host, request digest and persisted approval timestamp with that snapshot. Any missing or changed value fails the step closed; the old approval is not reused. The snapshot contains no API-key value or authentication header value.
+
+Unit tests cover exact-scope acceptance and rejection when provider, host, request digest or approval timestamp changes, as well as missing scope data. These tests validate the scope matcher; CI remains responsible for typecheck, lint, the complete test suite and build.
+
 ## Network-boundary limitations and operational verification
 
 The exact-host check is an application-layer hostname allowlist, not DNS pinning. This implementation does not resolve and pin destination IPs, and it cannot guarantee protection against DNS rebinding or a compromised resolver. It also does not independently verify whether the deployment injects a custom fetch dispatcher or outbound proxy. Do not describe these risks as solved by the application gateway.
