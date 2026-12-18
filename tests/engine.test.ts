@@ -1,5 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/db";
 import { auditEvents, documents, memories, settings, taskSteps, tasks } from "@/db/schema";
 import {
@@ -12,6 +12,7 @@ import {
 } from "@/lib/engine";
 import { POLICY_KEY, getPolicy, updatePolicy } from "@/lib/policy";
 import { createActionApprovalScope } from "@/lib/action-approval-scope";
+import { getTool } from "@/lib/tools";
 
 /*
  * Engine lifecycle tests (CB-1 / CB-2 / CB-4).
@@ -162,6 +163,104 @@ describe("engine — gate decisions inside the task lifecycle", () => {
       "report.create:pending",
       "file.write:pending",
     ]);
+  });
+});
+
+describe("engine — side-effect idempotency and recovery", () => {
+  it("reconciles a report inserted before an interrupted completion instead of inserting twice", async () => {
+    const { task } = await createTask(MAIL);
+    const waiting = await runTask(task.id);
+    const report = getTool("report.create");
+    if (!report) throw new Error("report.create is not registered");
+    const originalRun = report.run;
+    let interrupt = true;
+    const spy = vi.spyOn(report, "run").mockImplementation(async (input, ctx) => {
+      const result = await originalRun(input, ctx);
+      if (interrupt) {
+        interrupt = false;
+        throw new Error("simulated interruption after durable insert");
+      }
+      return result;
+    });
+
+    let failed: Awaited<ReturnType<typeof approveStep>>;
+    try {
+      failed = await approveStep(task.id, waiting!.steps[0]);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(failed.task?.steps[1].status).toBe("failed");
+    expect(await db.select().from(documents).where(eq(documents.taskId, task.id))).toHaveLength(1);
+
+    const retried = await applyTaskAction(task.id, "retry");
+    expect(retried.task?.steps[1].status).toBe("done");
+    expect(await db.select().from(documents).where(eq(documents.taskId, task.id))).toHaveLength(1);
+  });
+
+  it("reconciles a memory save after the record exists but the step result was lost", async () => {
+    const { task } = await createTask("احفظ معلومة: أثر تنفيذ تجريبي");
+    const waiting = await runTask(task.id);
+    const memory = getTool("memory.save");
+    if (!memory) throw new Error("memory.save is not registered");
+    const originalRun = memory.run;
+    let interrupt = true;
+    const spy = vi.spyOn(memory, "run").mockImplementation(async (input, ctx) => {
+      const result = await originalRun(input, ctx);
+      if (interrupt) {
+        interrupt = false;
+        throw new Error("simulated interruption after memory insert");
+      }
+      return result;
+    });
+
+    let failed: Awaited<ReturnType<typeof approveStep>>;
+    try {
+      failed = await approveStep(task.id, waiting!.steps[0]);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(failed.task?.steps[0].status).toBe("failed");
+    expect(await memoriesOf(task.id)).toHaveLength(1);
+
+    const retry = await applyTaskAction(task.id, "retry");
+    expect(retry.task?.steps[0].status).toBe("awaiting_approval");
+    const recovered = await approveStep(task.id, retry.task!.steps[0]);
+    expect(recovered.task?.task.status).toBe("done");
+    expect(recovered.task?.steps[0].status).toBe("done");
+    expect(await memoriesOf(task.id)).toHaveLength(1);
+  });
+
+  it("reconciles a file write after the file changed but before step completion was recorded", async () => {
+    const { task } = await createTask(MAIL);
+    const first = await runTask(task.id);
+    const afterRead = await approveStep(task.id, first!.steps[0]);
+    const writeStep = afterRead.task!.steps[2];
+    const file = getTool("file.write");
+    if (!file) throw new Error("file.write is not registered");
+    const originalRun = file.run;
+    let interrupt = true;
+    const spy = vi.spyOn(file, "run").mockImplementation(async (input, ctx) => {
+      const result = await originalRun(input, ctx);
+      if (interrupt) {
+        interrupt = false;
+        throw new Error("simulated interruption after filesystem write");
+      }
+      return result;
+    });
+
+    let failed: Awaited<ReturnType<typeof approveStep>>;
+    try {
+      failed = await approveStep(task.id, writeStep);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(failed.task?.steps[2].status).toBe("failed");
+
+    const retry = await applyTaskAction(task.id, "retry");
+    expect(retry.task?.steps[2].status).toBe("awaiting_approval");
+    const recovered = await approveStep(task.id, retry.task!.steps[2]);
+    expect(recovered.task?.task.status).toBe("done");
+    expect(recovered.task?.steps[2].status).toBe("done");
   });
 });
 
