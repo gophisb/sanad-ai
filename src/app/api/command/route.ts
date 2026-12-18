@@ -6,6 +6,8 @@ import { resolveProvider, respondWithProvider } from "@/lib/llm";
 import { MAX_COMMAND_LENGTH, commandLimiter, tooManyRequests } from "@/lib/ratelimit";
 import { clientKey } from "@/lib/session";
 import { getPolicy } from "@/lib/policy";
+import { memoryRecall } from "@/lib/tools/memory";
+import { validateMemoryContent } from "@/lib/memory-core";
 
 export const dynamic = "force-dynamic";
 
@@ -88,7 +90,26 @@ export async function POST(request: Request) {
             workspaceDataIncluded: false,
           },
         });
-        reply = await respondWithProvider(provider, command, history);
+        const recalled = await memoryRecall.run(
+          { query: command, limit: 6 },
+          { taskId: 0, taskTitle: "محادثة", command, previous: [], policy },
+        );
+        const rawItems = Array.isArray(recalled.data?.items)
+          ? (recalled.data.items as Record<string, unknown>[])
+          : [];
+        const memoryContext = rawItems.filter((item) => {
+          if (typeof item.content !== "string") return false;
+          const combined = typeof item.rationale === "string" && item.rationale
+            ? `${item.content}\n${item.rationale}`
+            : item.content;
+          return validateMemoryContent(combined).ok;
+        });
+        await logEvent("CONVERSATION_MEMORY_CONTEXT_SELECTED", {
+          actor: "system",
+          severity: "info",
+          detail: { provider: provider.name, items: memoryContext.length },
+        });
+        reply = await respondWithProvider(provider, command, history, memoryContext);
         source = "provider";
         await logEvent("CONVERSATION_REPLIED", {
           actor: "system",

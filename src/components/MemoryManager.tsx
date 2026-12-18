@@ -8,6 +8,9 @@ const KIND_LABELS: Record<string, string> = {
   preference: "تفضيل",
   project: "مشروع",
   note: "ملاحظة",
+  decision: "قرار",
+  procedure: "إجراء",
+  episode: "حدث",
 };
 
 export default function MemoryManager({ initial }: { initial: MemoryJson[] }) {
@@ -15,6 +18,14 @@ export default function MemoryManager({ initial }: { initial: MemoryJson[] }) {
   const [content, setContent] = useState("");
   const [kind, setKind] = useState("fact");
   const [tags, setTags] = useState("");
+  const [rationale, setRationale] = useState("");
+  const [projectKey, setProjectKey] = useState("");
+  const [validFrom, setValidFrom] = useState("");
+  const [validUntil, setValidUntil] = useState("");
+  const [supersedingId, setSupersedingId] = useState<number | null>(null);
+  const [replacementContent, setReplacementContent] = useState("");
+  const [replacementRationale, setReplacementRationale] = useState("");
+  const [replacementTags, setReplacementTags] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,11 +54,38 @@ export default function MemoryManager({ initial }: { initial: MemoryJson[] }) {
     }
   }
 
+  function beginSupersede(item: MemoryJson) {
+    setSupersedingId(item.id);
+    setReplacementContent(item.redacted ? "" : item.content);
+    setReplacementRationale(item.rationale ?? "");
+    setReplacementTags(item.tags.join(", "));
+  }
+
+  async function supersede(id: number) {
+    const ok = await send({
+      action: "supersede",
+      id,
+      content: replacementContent,
+      rationale: replacementRationale,
+      tags: replacementTags,
+    });
+    if (ok) {
+      setSupersedingId(null);
+      setReplacementContent("");
+      setReplacementRationale("");
+      setReplacementTags("");
+    }
+  }
+
   async function save() {
-    const ok = await send({ action: "save", content, kind, tags });
+    const ok = await send({ action: "save", content, kind, tags, rationale, projectKey, validFrom, validUntil });
     if (ok) {
       setContent("");
       setTags("");
+      setRationale("");
+      setProjectKey("");
+      setValidFrom("");
+      setValidUntil("");
     }
   }
 
@@ -68,8 +106,16 @@ export default function MemoryManager({ initial }: { initial: MemoryJson[] }) {
                     <p className="text-[11px] text-emerald-300">
                       #{item.id} · {KIND_LABELS[item.kind] ?? item.kind}
                       {item.sourceTaskId ? ` · من مهمة #${item.sourceTaskId}` : ""}
+                      {item.sourceType ? ` · المصدر: ${item.sourceType === "owner_explicit" ? "المالك مباشرة" : item.sourceType === "owner_command" ? "أمر المالك" : item.sourceType === "legacy" ? "سجل قديم غير متحقق" : item.sourceType}` : ""}
+                      {typeof item.confidence === "number" ? ` · الثقة ${item.confidence}%` : ""}
+                      {item.verificationStatus === "owner_confirmed" ? " · مؤكدة من المالك" : item.verificationStatus === "unverified" ? " · غير متحقق منها" : ""}
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-slate-200">{item.content}</p>
+                    {item.redacted && <p className="mt-1 text-[11px] text-amber-300">حُجب المحتوى لأسباب أمنية. يمكنك حذف هذا السجل من هنا.</p>}
+                    {item.projectKey && <p className="mt-1 text-[11px] text-cyan-300">المشروع: {item.projectKey}</p>}
+                    {item.rationale && <p className="mt-1 text-[11px] text-slate-400">السياق/السبب: {item.rationale}</p>}
+                    {item.validUntil && <p className="mt-1 text-[11px] text-amber-300">تنتهي صلاحيتها: {new Date(item.validUntil).toLocaleDateString("ar")}</p>}
+                    {item.supersededBy && <p className="mt-1 text-[11px] text-amber-300">استُبدلت بالعنصر #{item.supersededBy} — محفوظة كسجل تاريخي.</p>}
                     {item.tags.length > 0 && (
                       <p className="mt-1 text-[11px] text-slate-500">
                         وسوم: {item.tags.join("، ")}
@@ -89,6 +135,16 @@ export default function MemoryManager({ initial }: { initial: MemoryJson[] }) {
                     >
                       {item.pinned ? "مثبّت" : "تثبيت"}
                     </button>
+                    {!item.supersededBy && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => beginSupersede(item)}
+                        className="rounded-lg border border-cyan-400/30 px-2.5 py-1 text-[11px] text-cyan-200 transition hover:bg-cyan-500/10 disabled:opacity-50"
+                      >
+                        تصحيح/استبدال
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={busy}
@@ -99,6 +155,35 @@ export default function MemoryManager({ initial }: { initial: MemoryJson[] }) {
                     </button>
                   </div>
                 </div>
+                {supersedingId === item.id && (
+                  <div className="mt-3 rounded-xl border border-cyan-400/20 bg-cyan-500/5 p-3">
+                    <p className="text-xs font-bold text-cyan-200">استبدال تاريخي — لن نمحو العنصر القديم</p>
+                    <textarea
+                      value={replacementContent}
+                      onChange={(event) => setReplacementContent(event.target.value)}
+                      rows={3}
+                      placeholder="اكتب المعلومة المصححة كاملة"
+                      className="mt-2 w-full resize-y rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600"
+                    />
+                    <textarea
+                      value={replacementRationale}
+                      onChange={(event) => setReplacementRationale(event.target.value)}
+                      rows={2}
+                      placeholder="سبب التصحيح أو مصدره (اختياري)"
+                      className="mt-2 w-full resize-y rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600"
+                    />
+                    <input
+                      value={replacementTags}
+                      onChange={(event) => setReplacementTags(event.target.value)}
+                      placeholder="وسوم (اختياري)"
+                      className="mt-2 w-full rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 placeholder:text-slate-600"
+                    />
+                    <div className="mt-2 flex gap-2">
+                      <button type="button" disabled={busy || replacementContent.trim().length < 3} onClick={() => supersede(item.id)} className="rounded-lg bg-cyan-400 px-3 py-1.5 text-[11px] font-bold text-slate-950 disabled:opacity-50">اعتماد التصحيح</button>
+                      <button type="button" disabled={busy} onClick={() => setSupersedingId(null)} className="rounded-lg border border-white/10 px-3 py-1.5 text-[11px] text-slate-300">إلغاء</button>
+                    </div>
+                  </div>
+                )}
               </li>
             ))}
           </ul>
@@ -132,6 +217,30 @@ export default function MemoryManager({ initial }: { initial: MemoryJson[] }) {
             placeholder="وسوم مفصولة بفاصلة"
             className="rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 placeholder:text-slate-600 focus:border-emerald-400/50 focus:outline-none"
           />
+        </div>
+        <textarea
+          value={rationale}
+          onChange={(event) => setRationale(event.target.value)}
+          rows={2}
+          placeholder="لماذا نحفظها؟ ما سبب القرار أو سياقه؟ (اختياري)"
+          className="mt-3 w-full resize-y rounded-2xl border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:border-emerald-400/50 focus:outline-none"
+        />
+        <input
+          value={projectKey}
+          onChange={(event) => setProjectKey(event.target.value)}
+          placeholder="معرّف المشروع: sanad-ai مثلاً (اختياري)"
+          className="mt-2 w-full rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 placeholder:text-slate-600 focus:border-emerald-400/50 focus:outline-none"
+          dir="auto"
+        />
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <label className="text-[11px] text-slate-500">
+            صالحة من
+            <input type="date" value={validFrom} onChange={(event) => setValidFrom(event.target.value)} className="mt-1 w-full rounded-xl border border-white/10 bg-slate-950/70 px-2 py-2 text-xs text-slate-200" />
+          </label>
+          <label className="text-[11px] text-slate-500">
+            صالحة حتى (اختياري)
+            <input type="date" value={validUntil} onChange={(event) => setValidUntil(event.target.value)} className="mt-1 w-full rounded-xl border border-white/10 bg-slate-950/70 px-2 py-2 text-xs text-slate-200" />
+          </label>
         </div>
         <button
           type="button"

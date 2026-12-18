@@ -59,6 +59,17 @@ export type MemoryJson = {
   tags: string[];
   pinned: boolean;
   sourceTaskId: number | null;
+  sourceType?: string;
+  sourceRef?: string | null;
+  rationale?: string | null;
+  projectKey?: string | null;
+  confidence?: number;
+  importance?: number;
+  verificationStatus?: string;
+  validFrom?: string;
+  validUntil?: string | null;
+  redacted?: boolean;
+  supersededBy?: number | null;
   createdAt: string;
 };
 

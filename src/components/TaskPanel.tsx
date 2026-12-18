@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import MarkdownView from "@/components/MarkdownView";
+import { containsLikelySecret } from "@/lib/memory-core";
 import {
   STATUS_LABELS,
   STEP_STATUS_LABELS,
@@ -47,6 +48,17 @@ function StepCard({
   onApprove: (stepId: number, decision: "granted" | "denied") => void;
 }) {
   const markdown = typeof step.result?.data?.markdown === "string" ? step.result.data.markdown : "";
+  const memoryInput = step.tool === "memory.save" ? (step.input ?? {}) : null;
+  const memoryContent = typeof memoryInput?.content === "string" ? memoryInput.content : "";
+  const memoryKind = typeof memoryInput?.kind === "string" ? memoryInput.kind : null;
+  const memoryProjectKey = typeof memoryInput?.projectKey === "string" ? memoryInput.projectKey : null;
+  const memoryRationale = typeof memoryInput?.rationale === "string" ? memoryInput.rationale : null;
+  const memoryValidUntil = typeof memoryInput?.validUntil === "string" ? memoryInput.validUntil : null;
+  const memoryTags = Array.isArray(memoryInput?.tags)
+    ? memoryInput.tags.filter((tag): tag is string => typeof tag === "string")
+    : [];
+  const memoryMetadata = [memoryRationale ?? "", memoryProjectKey ?? "", ...memoryTags].join(" ");
+  const memoryPreviewRedacted = containsLikelySecret(memoryContent) || containsLikelySecret(memoryMetadata);
   return (
     <li className="relative rounded-2xl border border-white/10 bg-slate-950/50 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -86,6 +98,22 @@ function StepCard({
           <span className="font-semibold text-slate-300">بوابة الأمان:</span> {step.gateReason}
           {step.gateRule ? ` · rule: ${step.gateRule}` : ""}
         </p>
+      )}
+
+      {step.tool === "memory.save" && step.status === "awaiting_approval" && (
+        <div className="mt-3 rounded-xl border border-amber-400/30 bg-amber-500/5 p-3">
+          <p className="text-xs font-bold text-amber-200">مراجعة عنصر الذاكرة قبل الموافقة</p>
+          <p className="mt-2 text-[11px] text-slate-400">المحتوى الذي سيُحفظ:</p>
+          <p className="mt-1 whitespace-pre-wrap break-words text-xs text-slate-200">
+            {memoryPreviewRedacted ? "[حُجب المحتوى لاحتمال احتوائه على بيانات اعتماد سرية؛ سيُرفض حفظه]" : memoryContent || "لا يوجد محتوى صالح ظاهر."}
+          </p>
+          {!memoryPreviewRedacted && memoryKind && <p className="mt-2 text-[11px] text-slate-400">النوع: {memoryKind}</p>}
+          {!memoryPreviewRedacted && memoryProjectKey && <p className="mt-1 text-[11px] text-slate-400">المشروع: {memoryProjectKey}</p>}
+          {!memoryPreviewRedacted && memoryRationale && <p className="mt-1 text-[11px] text-slate-400">السياق/السبب: {memoryRationale}</p>}
+          {!memoryPreviewRedacted && memoryTags.length > 0 && <p className="mt-1 text-[11px] text-slate-400">الوسوم: {memoryTags.join("، ")}</p>}
+          {!memoryPreviewRedacted && memoryValidUntil && <p className="mt-1 text-[11px] text-slate-400">صالحة حتى: {memoryValidUntil}</p>}
+          <p className="mt-2 text-[11px] text-amber-200/80">لن تُحفظ هذه المعلومة إلا بعد موافقتك على هذا المحتوى تحديداً.</p>
+        </div>
       )}
 
       {step.status === "awaiting_approval" && (

@@ -37,7 +37,7 @@ const SECTIONS: { key: SectionKey; label: string; hint: string; dirsLabel?: stri
   },
   { key: "data_analysis", label: "تحليل البيانات", hint: "تحليل CSV/JSON — يتطلب أيضاً تصريح القراءة المحلية" },
   { key: "report_write", label: "إنشاء التقارير", hint: "بناء تقارير Markdown وحفظها في قاعدة البيانات" },
-  { key: "memory_write", label: "الكتابة في الذاكرة", hint: "حفظ معلومات يوافق عليها المالك" },
+  { key: "memory_write", label: "الكتابة في الذاكرة", hint: "كل حفظ ينفذه الوكيل يتطلب موافقتك على المحتوى المحدد. الحفظ اليدوي من صفحة الذاكرة يُعد أمراً مباشراً منك؛ لا يمكن تعطيل موافقة الوكيل." },
   { key: "internet", label: "الإنترنت", hint: "أي اتصال خارجي — معطّل افتراضياً" },
   { key: "command_exec", label: "تنفيذ أوامر النظام", hint: "غير مُنفَّذ في هذه النسخة؛ يبقى معطّلاً" },
   { key: "cloud_model", label: "النموذج اللغوي الخارجي", hint: "إرسال نص الطلب إلى مزوّد النموذج" },
@@ -175,7 +175,8 @@ export default function PolicyEditor({
                       type="checkbox"
                       checked={value.approval_required}
                       onChange={() => toggle(section.key, "approval_required")}
-                      className="h-4 w-4 accent-amber-500"
+                      disabled={section.key === "memory_write"}
+                      className="h-4 w-4 accent-amber-500 disabled:opacity-60"
                     />
                     يتطلب موافقة
                   </label>

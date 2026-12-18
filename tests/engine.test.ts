@@ -56,12 +56,25 @@ async function memoriesOf(taskId: number) {
 beforeEach(resetState);
 
 describe("engine — gate decisions inside the task lifecycle", () => {
-  it("allow: a non-sensitive step completes without approval", async () => {
-    const { task } = await createTask("احفظ معلومة: اختبار المسار المسموح");
-    const detail = await runTask(task.id);
-    expect(detail?.task.status).toBe("done");
-    expect(statuses(detail)).toEqual(["memory.save:done"]);
+  it("memory writes require explicit approval before persistence", async () => {
+    const { task } = await createTask("احفظ معلومة: اختبار المسار المحكوم");
+    const waiting = await runTask(task.id);
+    expect(waiting?.task.status).toBe("awaiting_approval");
+    expect(statuses(waiting)).toEqual(["memory.save:awaiting_approval"]);
+    expect(await memoriesOf(task.id)).toHaveLength(0);
+
+    const approved = await decideApproval(task.id, waiting!.steps[0].id, "granted");
+    expect(approved.task?.task.status).toBe("done");
+    expect(statuses(approved.task)).toEqual(["memory.save:done"]);
     expect(await memoriesOf(task.id)).toHaveLength(1);
+    const [saved] = await memoriesOf(task.id);
+    expect(saved).toMatchObject({
+      sourceType: "owner_command",
+      verificationStatus: "owner_confirmed",
+      confidence: 95,
+      securityClass: "internal",
+    });
+    expect(saved.sourceRef).toBe(`task:${task.id}`);
   });
 
   it("require_approval: execution stops at the sensitive step", async () => {
@@ -184,6 +197,11 @@ describe("engine — concurrency (CB-2)", () => {
   it("parallel runs execute a step exactly once", async () => {
     const { task } = await createTask("احفظ معلومة: اختبار التزامن");
     await Promise.all(Array.from({ length: 5 }, () => runTask(task.id)));
+    expect(await memoriesOf(task.id)).toHaveLength(0);
+    const waiting = await mustDetail(task.id);
+    expect(waiting.task.status).toBe("awaiting_approval");
+    expect(waiting.steps[0].attempts).toBe(0);
+    await decideApproval(task.id, waiting.steps[0].id, "granted");
     expect(await memoriesOf(task.id)).toHaveLength(1);
     const detail = await mustDetail(task.id);
     expect(detail.task.status).toBe("done");
@@ -203,7 +221,10 @@ describe("engine — durability & recovery (G5)", () => {
     expect(await memoriesOf(task.id)).toHaveLength(0);
 
     const retried = await applyTaskAction(task.id, "retry");
-    expect(retried.task?.task.status).toBe("done");
+    expect(retried.task?.task.status).toBe("awaiting_approval");
+    expect(await memoriesOf(task.id)).toHaveLength(0);
+    await decideApproval(task.id, retried.task!.steps[0].id, "granted");
+    expect((await mustDetail(task.id)).task.status).toBe("done");
     expect(await memoriesOf(task.id)).toHaveLength(1);
   });
 
