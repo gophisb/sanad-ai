@@ -54,11 +54,15 @@ export async function POST(request: Request, { params }: Ctx) {
     const expected = body.expectedExternal && typeof body.expectedExternal === "object"
       ? body.expectedExternal as Record<string, unknown>
       : undefined;
+    const expectedActionDigest = typeof body.expectedActionDigest === "string"
+      ? body.expectedActionDigest
+      : undefined;
     const result = await decideApproval(
       taskId, stepId, decision, note,
       expected && typeof expected.provider === "string" && typeof expected.host === "string"
         ? { provider: expected.provider, host: expected.host }
         : undefined,
+      expectedActionDigest,
     );
     if (!result.ok) return Response.json({ ok: false, error: result.error }, { status: 400 });
     return Response.json({ ok: true, task: result.task });
