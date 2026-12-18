@@ -472,6 +472,8 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
           input: executionInput,
           policyVersion: executionPolicy.version,
         },
+        new Date(),
+        executionStep.approvedAt,
       );
       if (!actionMatches) {
         const reason = "تغيّر الفعل أو مدخلاته أو السياسة منذ موافقة المالك، أو انتهت صلاحية الموافقة؛ يلزم اعتماد جديد.";
