@@ -74,6 +74,8 @@ npm run build && npm run start
 | `src/lib/policy.ts` | السياسة الافتراضية وتحديثها المُدقَّق |
 | `src/lib/paths.ts` | تقييد المسارات ومنع traversal والروابط الرمزية |
 | `src/lib/engine.ts` | دورة حياة المهمة والموافقات والاستئناف |
+| `src/lib/tool-input-contracts.ts` | التحقق التنفيذي من مدخلات كل أداة |
+| `src/lib/action-approval-scope.ts` | ربط موافقة المالك بالفعل المعروض وإصدار السياسة والصلاحية |
 | `src/lib/tools/*` | الأدوات وعقودها |
 | `src/db/schema.ts` | `settings`, `audit_events`, `tasks`, `task_steps`, `memories`, `documents` |
 
