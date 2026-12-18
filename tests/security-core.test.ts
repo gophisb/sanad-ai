@@ -98,6 +98,10 @@ describe("gate — single decision point (G1)", () => {
     expect(evaluateGate(subject({ section: "memory_write" }), {}, policy as never).decision).toBe("deny");
   });
 
+  it("memory.save always enters the owner-approval gate", () => {
+    expect(evaluateGate(TOOLS["memory.save"], {}, defaultPolicy()).decision).toBe("require_approval");
+  });
+
   it("every registered tool that touches files depends on local_read", () => {
     const policy = defaultPolicy();
     policy.local_read.enabled = false;
