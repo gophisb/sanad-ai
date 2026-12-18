@@ -24,6 +24,7 @@ describe("conversation routing", () => {
     expect(isConversationalRequest("افتح صندوق الوارد")).toBe(false);
     expect(isConversationalRequest("حلل بيانات الموظفين")).toBe(false);
     expect(isConversationalRequest("ما آخر الإيميلات؟")).toBe(false);
+    expect(isConversationalRequest("آخر الإيميلات")).toBe(false);
     expect(isConversationalRequest("ماذا تعرف عني؟")).toBe(false);
     expect(isConversationalRequest("حلّل ملف المبيعات وأنشئ تقريراً")).toBe(false);
     expect(isConversationalRequest("اعرض ملاحظات المشروع")).toBe(false);
