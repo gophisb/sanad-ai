@@ -107,18 +107,22 @@ export const fileWrite: ToolSpec = {
     if (!scoped.ok) {
       return { ok: false, summary: "تعذّر التحقق من أثر الكتابة ضمن النطاق الحالي؛ لم تُكرر العملية.", error: scoped.reason };
     }
-    let stat: fs.Stats;
+    if (typeof fs.constants.O_NOFOLLOW !== "number") {
+      return { ok: false, summary: "لا تتوفر آلية فتح تمنع اتباع الرابط الرمزي؛ أُوقفت الاستعادة بأمان.", error: "O_NOFOLLOW unavailable" };
+    }
+    let handle: number;
     try {
-      stat = fs.lstatSync(scoped.abs);
+      handle = fs.openSync(scoped.abs, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-      return { ok: false, summary: "تعذّر فحص الملف السابق؛ أُوقفت الإعادة بأمان.", error: "file reconciliation failed" };
-    }
-    if (!stat.isFile() || stat.isSymbolicLink()) {
-      return { ok: false, summary: "المسار الموجود ليس ملفاً عادياً؛ أُوقفت الإعادة دون تعديل.", error: "existing target is not a regular file" };
+      return { ok: false, summary: "تعذّر فتح الملف السابق بأمان؛ أُوقفت الإعادة.", error: "file reconciliation open failed" };
     }
     try {
-      const actual = fs.readFileSync(scoped.abs);
+      const stat = fs.fstatSync(handle);
+      if (!stat.isFile()) {
+        return { ok: false, summary: "المسار الموجود ليس ملفاً عادياً؛ أُوقفت الإعادة دون تعديل.", error: "existing target is not a regular file" };
+      }
+      const actual = fs.readFileSync(handle);
       const expectedHash = crypto.createHash("sha256").update(content, "utf8").digest("hex");
       const actualHash = crypto.createHash("sha256").update(actual).digest("hex");
       if (actualHash !== expectedHash) {
@@ -131,6 +135,8 @@ export const fileWrite: ToolSpec = {
       };
     } catch {
       return { ok: false, summary: "تعذّرت قراءة الملف للتحقق من أثر الكتابة؛ أُوقفت الإعادة.", error: "file reconciliation read failed" };
+    } finally {
+      fs.closeSync(handle);
     }
   },
   prepareInput(input, ctx) {
@@ -166,7 +172,8 @@ export const fileWrite: ToolSpec = {
 
     try {
       fs.mkdirSync(path.dirname(scoped.abs), { recursive: true });
-      const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | (fs.constants.O_NOFOLLOW ?? 0);
+      const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC |
+        (fs.constants.O_NOFOLLOW ?? 0) | (ctx.executionAttempt > 1 ? fs.constants.O_EXCL : 0);
       const handle = fs.openSync(scoped.abs, flags, 0o600);
       try {
         fs.fchmodSync(handle, 0o600);
