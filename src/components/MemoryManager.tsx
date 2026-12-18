@@ -18,6 +18,10 @@ export default function MemoryManager({ initial }: { initial: MemoryJson[] }) {
   const [content, setContent] = useState("");
   const [kind, setKind] = useState("fact");
   const [tags, setTags] = useState("");
+  const [rationale, setRationale] = useState("");
+  const [projectKey, setProjectKey] = useState("");
+  const [validFrom, setValidFrom] = useState("");
+  const [validUntil, setValidUntil] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,10 +51,14 @@ export default function MemoryManager({ initial }: { initial: MemoryJson[] }) {
   }
 
   async function save() {
-    const ok = await send({ action: "save", content, kind, tags });
+    const ok = await send({ action: "save", content, kind, tags, rationale, projectKey, validFrom, validUntil });
     if (ok) {
       setContent("");
       setTags("");
+      setRationale("");
+      setProjectKey("");
+      setValidFrom("");
+      setValidUntil("");
     }
   }
 
@@ -78,6 +86,7 @@ export default function MemoryManager({ initial }: { initial: MemoryJson[] }) {
                     <p className="mt-1 text-xs leading-relaxed text-slate-200">{item.content}</p>
                     {item.projectKey && <p className="mt-1 text-[11px] text-cyan-300">المشروع: {item.projectKey}</p>}
                     {item.rationale && <p className="mt-1 text-[11px] text-slate-400">السياق/السبب: {item.rationale}</p>}
+                    {item.validUntil && <p className="mt-1 text-[11px] text-amber-300">تنتهي صلاحيتها: {new Date(item.validUntil).toLocaleDateString("ar")}</p>}
                     {item.tags.length > 0 && (
                       <p className="mt-1 text-[11px] text-slate-500">
                         وسوم: {item.tags.join("، ")}
@@ -140,6 +149,30 @@ export default function MemoryManager({ initial }: { initial: MemoryJson[] }) {
             placeholder="وسوم مفصولة بفاصلة"
             className="rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 placeholder:text-slate-600 focus:border-emerald-400/50 focus:outline-none"
           />
+        </div>
+        <textarea
+          value={rationale}
+          onChange={(event) => setRationale(event.target.value)}
+          rows={2}
+          placeholder="لماذا نحفظها؟ ما سبب القرار أو سياقه؟ (اختياري)"
+          className="mt-3 w-full resize-y rounded-2xl border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:border-emerald-400/50 focus:outline-none"
+        />
+        <input
+          value={projectKey}
+          onChange={(event) => setProjectKey(event.target.value)}
+          placeholder="معرّف المشروع: sanad-ai مثلاً (اختياري)"
+          className="mt-2 w-full rounded-xl border border-white/10 bg-slate-950/70 px-3 py-2 text-xs text-slate-200 placeholder:text-slate-600 focus:border-emerald-400/50 focus:outline-none"
+          dir="auto"
+        />
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <label className="text-[11px] text-slate-500">
+            صالحة من
+            <input type="date" value={validFrom} onChange={(event) => setValidFrom(event.target.value)} className="mt-1 w-full rounded-xl border border-white/10 bg-slate-950/70 px-2 py-2 text-xs text-slate-200" />
+          </label>
+          <label className="text-[11px] text-slate-500">
+            صالحة حتى (اختياري)
+            <input type="date" value={validUntil} onChange={(event) => setValidUntil(event.target.value)} className="mt-1 w-full rounded-xl border border-white/10 bg-slate-950/70 px-2 py-2 text-xs text-slate-200" />
+          </label>
         </div>
         <button
           type="button"
