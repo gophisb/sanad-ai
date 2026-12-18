@@ -11,6 +11,7 @@ describe("conversation routing", () => {
     expect(isConversationalRequest("السلام عليكم، كيف حالك؟")).toBe(true);
     expect(isConversationalRequest("ما عاصمة الجزائر؟")).toBe(true);
     expect(isConversationalRequest("هل تستطيع قراءة رسائل البريد؟")).toBe(true);
+    expect(isConversationalRequest("ما معنى البريد الإلكتروني؟")).toBe(true);
   });
 
   it("keeps explicit operational requests on the task engine", () => {
@@ -21,12 +22,17 @@ describe("conversation routing", () => {
     expect(isConversationalRequest("ابحث في الإنترنت عن أحدث إصدارات Next.js")).toBe(false);
   });
 
-  it("keeps unsupported writing requests out of the legacy task fallback", () => {\n    expect(isConversationalRequest("اكتب رسالة شكر قصيرة")).toBe(true);\n    expect(isConversationalRequest("اشرح الفرق بين الوكيل والمساعد")).toBe(true);\n  });\n\n  it("answers capability questions locally without implying tool execution", () => {
+  it("keeps unsupported writing requests out of the legacy task fallback", () => {
+    expect(isConversationalRequest("اكتب رسالة شكر قصيرة")).toBe(true);
+    expect(isConversationalRequest("اشرح الفرق بين الوكيل والمساعد")).toBe(true);
+  });
+
+  it("answers capability questions locally without implying tool execution", () => {
     const reply = localConversationReply(
       "عرّف بنفسك واذكر ما المهام التي تستطيع مساعدتي فيها",
     );
     expect(reply).toContain("أنا سند");
     expect(reply).toContain("موافقتك");
-    expect(reply).toContain("لا يملك صلاحية تنفيذ الأدوات");
+    expect(reply).toContain("لا يملك صلاحية تشغيل الأدوات");
   });
 });
