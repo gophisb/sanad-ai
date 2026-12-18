@@ -104,10 +104,11 @@ function StepCard({
           <p className="mt-1 whitespace-pre-wrap break-words text-xs text-slate-200">
             {memoryPreviewRedacted ? "[حُجب المحتوى لاحتمال احتوائه على بيانات اعتماد سرية؛ سيُرفض حفظه]" : memoryContent || "لا يوجد محتوى صالح ظاهر."}
           </p>
-          {typeof memoryInput?.kind === "string" && <p className="mt-2 text-[11px] text-slate-400">النوع: {memoryInput.kind}</p>}
-          {typeof memoryInput?.projectKey === "string" && <p className="mt-1 text-[11px] text-slate-400">المشروع: {memoryInput.projectKey}</p>}
-          {typeof memoryInput?.rationale === "string" && <p className="mt-1 text-[11px] text-slate-400">السياق/السبب: {memoryInput.rationale}</p>}
-          {typeof memoryInput?.validUntil === "string" && <p className="mt-1 text-[11px] text-slate-400">صالحة حتى: {memoryInput.validUntil}</p>}
+          {!memoryPreviewRedacted && typeof memoryInput?.kind === "string" && <p className="mt-2 text-[11px] text-slate-400">النوع: {memoryInput.kind}</p>}
+          {!memoryPreviewRedacted && typeof memoryInput?.projectKey === "string" && <p className="mt-1 text-[11px] text-slate-400">المشروع: {memoryInput.projectKey}</p>}
+          {!memoryPreviewRedacted && typeof memoryInput?.rationale === "string" && <p className="mt-1 text-[11px] text-slate-400">السياق/السبب: {memoryInput.rationale}</p>}
+          {!memoryPreviewRedacted && Array.isArray(memoryInput?.tags) && <p className="mt-1 text-[11px] text-slate-400">الوسوم: {memoryInput.tags.filter((tag): tag is string => typeof tag === "string").join("، ")}</p>}
+          {!memoryPreviewRedacted && typeof memoryInput?.validUntil === "string" && <p className="mt-1 text-[11px] text-slate-400">صالحة حتى: {memoryInput.validUntil}</p>}
           <p className="mt-2 text-[11px] text-amber-200/80">لن تُحفظ هذه المعلومة إلا بعد موافقتك على هذا المحتوى تحديداً.</p>
         </div>
       )}
