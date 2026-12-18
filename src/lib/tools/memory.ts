@@ -15,11 +15,17 @@ export const memorySave: ToolSpec = {
   section: "memory_write",
   inputs: ["content", "kind", "tags"],
   retrySafety: "reconcile_first",
-  async reconcile(_input, ctx) {
+  async reconcile(input, ctx) {
     const [row] = await db.select().from(memories)
       .where(eq(memories.idempotencyKey, ctx.executionKey)).limit(1);
     if (!row) return null;
-    if (row.actionFingerprint !== ctx.executionFingerprint || row.sourceTaskId !== ctx.taskId) {
+    const expectedContent = asString(input.content).trim().slice(0, 4000);
+    const expectedKindRaw = asString(input.kind, "fact");
+    const expectedKind = KINDS.has(expectedKindRaw) ? expectedKindRaw : "fact";
+    const expectedTags = asStringArray(input.tags).slice(0, 8);
+    if (row.actionFingerprint !== ctx.executionFingerprint || row.sourceTaskId !== ctx.taskId ||
+        row.content !== expectedContent || row.kind !== expectedKind ||
+        JSON.stringify(row.tags) !== JSON.stringify(expectedTags)) {
       return { ok: false, summary: "عُثر على أثر ذاكرة سابق بهوية أو محتوى مختلف؛ أُوقفت الإعادة منعاً للتكرار.", error: "memory idempotency conflict" };
     }
     return {
@@ -66,7 +72,9 @@ export const memorySave: ToolSpec = {
       const [row] = inserted
         ? await db.select().from(memories).where(eq(memories.id, inserted.id)).limit(1)
         : await db.select().from(memories).where(eq(memories.idempotencyKey, ctx.executionKey)).limit(1);
-      if (!row || row.actionFingerprint !== ctx.executionFingerprint || row.sourceTaskId !== ctx.taskId) {
+      if (!row || row.actionFingerprint !== ctx.executionFingerprint || row.sourceTaskId !== ctx.taskId ||
+          row.content !== content.slice(0, 4000) || row.kind !== kind ||
+          JSON.stringify(row.tags) !== JSON.stringify(tags)) {
         return { ok: false, summary: "تعارضت هوية حفظ الذاكرة مع أثر موجود؛ لم تُنشأ نسخة ثانية.", error: "memory idempotency conflict" };
       }
       if (inserted) {
