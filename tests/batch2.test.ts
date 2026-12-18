@@ -151,8 +151,9 @@ describe("new registry tools (B2-4)", () => {
 describe("local planner — 30 Arabic requests (B2-3)", () => {
   it.each([
     ["اقرأ رسائل البريد ولخّصها في تقرير", "mail", "mail.read"],
-    ["لخّص الرسائل العاجلة", "mail", "mail.read"],
-    ["اعرض الرسائل من sara", "mail", "mail.read"],
+    // Ambiguous generic messages must not be assumed to be email.
+    ["لخّص الرسائل العاجلة", "general", "workspace.list"],
+    ["اعرض الرسائل من sara", "general", "workspace.list"],
     ["ما آخر الإيميلات؟", "mail", "mail.read"],
     ["افتح صندوق الوارد", "mail", "mail.read"],
     ["حلّل ملف المبيعات وأنشئ تقريراً", "data_analysis", "workspace.list"],
