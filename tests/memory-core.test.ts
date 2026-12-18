@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { memorySearchTerms, rankMemoryRows, validateMemoryContent } from "@/lib/memory-core";
+import { memorySearchTerms, rankMemoryRows, sanitizeMemoryForDisplay, validateMemoryContent } from "@/lib/memory-core";
 
 const base = {
   kind: "fact",
@@ -26,6 +26,22 @@ describe("memory core — candidate safety", () => {
     "-----BEGIN PRIVATE KEY-----",
   ])("rejects likely credentials: %s", (content) => {
     expect(validateMemoryContent(content).ok).toBe(false);
+  });
+
+  it("redacts secret-like legacy rows before exposing them to the owner UI", () => {
+    const row = sanitizeMemoryForDisplay({
+      id: 9,
+      kind: "note",
+      content: "API_KEY=sk-proj-12345678901234567890",
+      tags: ["credential"],
+      rationale: "private",
+      projectKey: "sanad",
+      securityClass: "internal",
+    });
+    expect(row.redacted).toBe(true);
+    expect(row.content).toContain("محتوى محجوب");
+    expect(row.tags).toEqual([]);
+    expect(row.rationale).toBeNull();
   });
 
   it("rejects invalid and oversized content", () => {
