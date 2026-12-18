@@ -100,11 +100,17 @@ export async function POST(request: Request) {
         importance: old.importance,
         verificationStatus: "owner_confirmed",
         securityClass: "internal",
-        validFrom: now,
+        validFrom: old.validUntil && old.validUntil <= now
+          ? old.validFrom
+          : old.validFrom > now ? old.validFrom : now,
+        validUntil: old.validUntil,
         recordedAt: now,
       }).returning({ id: memories.id });
       const [updated] = await tx.update(memories)
-        .set({ supersededBy: created.id, validUntil: now })
+        .set({
+          supersededBy: created.id,
+          validUntil: old.validUntil && old.validUntil < now ? old.validUntil : now,
+        })
         .where(and(eq(memories.id, id), isNull(memories.supersededBy)))
         .returning({ id: memories.id });
       if (!updated) throw new Error("تعذّر استبدال الذاكرة: ربما عُدّلت في طلب متزامن.");
