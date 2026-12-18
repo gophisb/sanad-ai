@@ -86,6 +86,8 @@ export const memories = pgTable("memories", {
     onDelete: "set null",
   }),
   pinned: boolean("pinned").notNull().default(false),
+  idempotencyKey: text("idempotency_key"),
+  actionFingerprint: text("action_fingerprint"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [uniqueIndex("memories_idempotency_key_uidx").on(table.idempotencyKey)]);
 
