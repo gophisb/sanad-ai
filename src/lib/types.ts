@@ -57,6 +57,12 @@ export type ToolContext = {
   command: string;
   previous: StepSummary[];
   policy: SecurityPolicy;
+  /** Stable identity for this task step; unchanged across retries. */
+  executionKey: string;
+  /** Hash of the exact normalized tool input for this step. */
+  executionFingerprint: string;
+  /** Number of times this step has been claimed, including the current attempt. */
+  executionAttempt: number;
   externalConsentToken?: string;
 };
 
@@ -91,6 +97,10 @@ export type ToolSpec = {
   inputs: string[];
   /** Set for durable side effects that must be read back before success is recorded. */
   requiresVerification?: boolean;
+  /** Retry policy for actions that may produce durable side effects. */
+  retrySafety?: "safe_retry" | "reconcile_first" | "manual_only";
+  /** Recover a previously completed effect; null means no matching effect is observable. */
+  reconcile?: (input: ToolInput, ctx: ToolContext) => Promise<ToolResult | null>;
   /** Materialize all context-derived action data before approval and persist it as input. */
   prepareInput?: (input: ToolInput, ctx: ToolContext) => ToolInputPreparation;
   verify?: (input: ToolInput, ctx: ToolContext, result: ToolResult) => Promise<ToolVerification>;
