@@ -161,6 +161,83 @@ SANAD direction:
 - Each connector expands the attack surface and must be evaluated independently.
 - Do not adopt a second runtime that duplicates task orchestration, tool routing, memory, or permission management without a clear architectural case.
 
+### 4.9 Agent-to-agent communication
+
+**Idea to study:** Agent2Agent (A2A) and equivalent inter-agent task protocols.
+
+Potential value:
+- Standardized task delegation and status exchange across agents or runtimes.
+- Explicit task artifacts and handoff boundaries.
+- Reduced dependence on a single agent framework.
+
+SANAD direction:
+- A2A is a communication protocol, not an authorization system or proof that a remote agent is trustworthy.
+- Before any integration, define agent identity, authentication, authorization, task scope, data classification, expiry, cancellation, replay protection, and audit requirements.
+- Each receiving agent must independently enforce its own permissions; a sender cannot delegate authority it does not possess.
+- Share only the minimum task context and artifacts required. Do not assume that a remote agent's internal context is private or that its output is safe.
+- Defer runtime A2A until SANAD has a proven tool gateway, agent identity model, and isolated multi-agent pilot.
+
+### 4.10 Governed long-term memory and retrieval
+
+**Ideas to study:** Retrieval-Augmented Generation (RAG), hybrid/agentic retrieval, and memory organization approaches such as temporal and provenance-aware memory.
+
+Potential value:
+- Retrieve relevant knowledge instead of injecting all stored context into every task.
+- Distinguish stable facts, preferences, task history, hypotheses, and temporary observations.
+- Track source, timestamp, confidence, and superseded information.
+
+SANAD direction:
+- Treat retrieved memory as untrusted input, not as executable instruction or authorization.
+- Preserve provenance: where a memory came from, when it was recorded, its confidence, and whether newer evidence supersedes it.
+- Resolve contradictions explicitly; do not silently rewrite a stable fact based only on a model inference.
+- Memory updates that materially affect identity, permissions, sensitive data, or persistent user preferences require an appropriate owner-controlled correction/approval path.
+- Apply retention limits, deletion propagation, access controls, and prompt-injection defenses to stored and retrieved content.
+- Evaluate retrieval quality and cost on a representative, privacy-safe test set. Published accuracy or cost figures are not transferable without reproducing their evaluation conditions.
+
+### 4.11 Computer-use capabilities
+
+**Idea to study:** Computer-use agents that observe screens and interact with graphical interfaces.
+
+Potential value:
+- Operate legacy or GUI-only applications where no safe API exists.
+- Support user-supervised workflows across desktop or mobile interfaces.
+
+SANAD direction:
+- Treat screenshots, screen text, clipboard contents, and UI state as potentially sensitive data.
+- Computer use must run in a dedicated, constrained environment where possible, not with unrestricted access to the owner's personal device.
+- Use explicit app/window scope, visible action previews, bounded steps, and owner confirmation before sending, deleting, purchasing, changing security settings, or performing other irreversible/high-impact actions.
+- Re-check the target and current UI state before each consequential action; never rely on stale coordinates or blind action sequences.
+- Do not infer that benchmark scores establish safety or reliability in SANAD's environment.
+- Defer broad device control until isolation, permission boundaries, recovery, and audit evidence are demonstrated.
+
+### 4.12 Deterministic control and hybrid architecture
+
+**Architecture principle:** Use language models for interpretation, summarization, and proposing plans; use deterministic, tested application code for authorization, policy decisions, state transitions, and sensitive execution.
+
+SANAD direction:
+- The model may propose an action, but trusted code validates its schema, current state, policy, permissions, and approval scope before execution.
+- The model must never calculate or assert its own authority.
+- Critical invariants must be enforced outside prompts and model instructions.
+- Reinforcement learning is not a substitute for explicit authorization, deterministic guards, or verification; consider it only for a clearly justified, measurable optimization problem.
+- Test both allowed and denied paths, including malformed outputs, stale approvals, retries, interruptions, and conflicting state.
+
+### 4.13 Durable execution and zero-trust infrastructure
+
+**Ideas to study:** Durable workflow patterns from Dapr Agents and Google ADK; sandboxing approaches such as gVisor; zero-trust service and data-access principles.
+
+Potential value:
+- Resume long-running work after process or infrastructure failure.
+- Re-authenticate and re-authorize at each meaningful trust boundary.
+- Restrict execution and network reachability independently of application-level prompts.
+
+SANAD direction:
+- Study durable execution concepts before adopting a new orchestration platform. A checkpoint must not cause a sensitive action to run twice or resume under expired approval.
+- Require idempotency keys or equivalent duplicate-action protection where operations may be retried; define expiry, cancellation, and recovery behavior.
+- Revalidate permissions and approval scope after resume, before any external or consequential action.
+- Evaluate sandbox isolation, kernel boundary, syscall filtering, filesystem mounts, network egress, resource limits, secrets handling, and escape assumptions. A gVisor label or container boundary alone is not proof of safety.
+- Apply zero-trust checks to service identity, authorization, data access, and network egress. Cryptographic signatures for stored records may help with integrity in selected designs, but do not replace access control, transaction correctness, backups, or independent audit.
+- Dapr, ADK, Kubernetes, and gVisor remain research candidates; do not add their operational complexity until a measured deployment need exists.
+
 ## 5. Adoption lifecycle
 
 No candidate moves directly from discovery to production.
