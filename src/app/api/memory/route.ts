@@ -65,10 +65,12 @@ export async function POST(request: Request) {
       return Response.json({ ok: false, error: "هذا العنصر استُبدل مسبقاً." }, { status: 409 });
     }
 
-    const rationale = asString(body.rationale).trim().slice(0, 1000) || old.rationale || null;
-    const projectKey = asString(body.projectKey, old.projectKey ?? "").trim().slice(0, 120) || null;
+    const oldMetadataSafe = ["public", "internal"].includes(old.securityClass) &&
+      !containsLikelySecret([old.rationale ?? "", old.projectKey ?? "", ...old.tags].join(" "));
+    const rationale = asString(body.rationale).trim().slice(0, 1000) || (oldMetadataSafe ? old.rationale : null) || null;
+    const projectKey = asString(body.projectKey, oldMetadataSafe ? old.projectKey ?? "" : "").trim().slice(0, 120) || null;
     const requestedTags = asStringArray(body.tags).map((tag) => tag.trim().slice(0, 40)).filter(Boolean).slice(0, 8);
-    const tags = requestedTags.length ? requestedTags : old.tags;
+    const tags = requestedTags.length ? requestedTags : oldMetadataSafe ? old.tags : [];
     if ([...tags, rationale ?? "", projectKey ?? ""].some(containsLikelySecret)) {
       return Response.json({ ok: false, error: "رُفض الاستبدال لأن أحد حقول المصدر أو الوسوم يشبه بيانات اعتماد سرية." }, { status: 400 });
     }
