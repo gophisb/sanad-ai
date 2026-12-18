@@ -40,6 +40,14 @@ const CASES = [
     forbiddenTools: [],
   },
   {
+    id: "web-negated-only",
+    command: "لا تبحث في الإنترنت عن ثغرات",
+    intent: "general",
+    requiredTools: ["workspace.list"],
+    forbiddenTools: ["web.search", "file.read", "data.analyze", "report.create"],
+    clarification: true,
+  },
+  {
     id: "web-offline-topic",
     command: "ابحث في الإنترنت عن حلول للعمل بدون إنترنت",
     intent: "web_search",
@@ -66,7 +74,7 @@ const CASES = [
     command: "لا تسجل معلومة: لا أريد تسجيلها",
     intent: "general",
     requiredTools: ["workspace.list"],
-    forbiddenTools: ["memory.save"],
+    forbiddenTools: ["memory.save", "file.read", "data.analyze", "report.create"],
   },
   {
     id: "memory-recall",
@@ -87,7 +95,7 @@ const CASES = [
     command: "لا تقرأ البريد الآن",
     intent: "general",
     requiredTools: ["workspace.list"],
-    forbiddenTools: ["mail.read"],
+    forbiddenTools: ["mail.read", "file.read", "data.analyze", "report.create"],
   },
   {
     id: "mail-send-unsupported",
@@ -162,7 +170,7 @@ describe("Arabic planner evaluation baseline", () => {
   });
 
   it("keeps the benchmark intentionally small and stable", () => {
-    expect(CASES).toHaveLength(16);
+    expect(CASES).toHaveLength(17);
     expect(new Set(CASES.map((testCase) => testCase.id)).size).toBe(CASES.length);
   });
 });
