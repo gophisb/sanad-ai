@@ -65,6 +65,7 @@ function digestFor(action: ApprovedAction, approvedAt: string, expiresAt: string
     tool: action.tool,
     input: action.input,
     policyVersion: action.policyVersion,
+    externalDestination: action.externalDestination ?? null,
     approvedAt,
     expiresAt,
   });
