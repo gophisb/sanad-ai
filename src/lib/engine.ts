@@ -13,7 +13,7 @@ import { logEvent, logEventStrict } from "@/lib/audit";
 import { issueExternalConsent } from "@/lib/external-consent";
 import { installedSearchConsentInfo, searchRequestDigest } from "@/lib/tools/web";
 import { createSearchApprovalScope, matchesSearchApprovalScope } from "@/lib/external-approval-scope";
-import { createActionApprovalScope, matchesActionApprovalScope } from "@/lib/action-approval-scope";
+import { createActionApprovalScope, createActionDigest, matchesActionApprovalScope } from "@/lib/action-approval-scope";
 import { validateToolInput } from "@/lib/tool-input-contracts";
 import { auditGuardActive } from "@/lib/dbguard";
 import { evaluateGate } from "@/lib/gate";
@@ -34,7 +34,10 @@ import {
 export type ExternalApprovalDestination = { provider: string; label: string; host: string };
 export type TaskDetail = {
   task: TaskRow;
-  steps: (TaskStepRow & { approvalDestination?: ExternalApprovalDestination | null })[];
+  steps: (TaskStepRow & {
+    approvalDestination?: ExternalApprovalDestination | null;
+    approvalPreviewDigest?: string | null;
+  })[];
   documents: DocumentRow[];
 };
 
@@ -64,25 +67,41 @@ export async function getTaskDetail(id: number): Promise<TaskDetail | null> {
     .from(documents)
     .where(eq(documents.taskId, id))
     .orderBy(desc(documents.id));
+  const hasAwaitingApproval = steps.some((step) => step.status === "awaiting_approval");
   const searchDestination = steps.some((step) => step.tool === "web.search" && step.status === "awaiting_approval")
     ? installedSearchConsentInfo()
     : null;
+  const approvalPolicy = hasAwaitingApproval ? await getPolicy() : null;
   return {
     task,
-    steps: steps.map((step) =>
-      step.tool === "web.search" && step.status === "awaiting_approval"
-        ? {
-            ...step,
-            approvalDestination: searchDestination
-              ? {
-                  provider: searchDestination.name,
-                  label: searchDestination.label,
-                  host: searchDestination.host,
-                }
-              : null,
-          }
-        : step,
-    ),
+    steps: steps.map((step) => {
+      const awaiting = step.status === "awaiting_approval";
+      const validated = awaiting ? validateToolInput(step.tool, step.input ?? {}) : null;
+      const approvalPreviewDigest = awaiting && approvalPolicy && validated?.ok
+        ? createActionDigest({
+            taskId: task.id,
+            stepId: step.id,
+            tool: step.tool,
+            input: validated.input,
+            policyVersion: approvalPolicy.version,
+          })
+        : null;
+      return {
+        ...step,
+        ...(awaiting ? { approvalPreviewDigest } : {}),
+        ...(step.tool === "web.search" && awaiting
+          ? {
+              approvalDestination: searchDestination
+                ? {
+                    provider: searchDestination.name,
+                    label: searchDestination.label,
+                    host: searchDestination.host,
+                  }
+                : null,
+            }
+          : {}),
+      };
+    }),
     documents: docs,
   };
 }
