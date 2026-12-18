@@ -81,6 +81,8 @@ export type ToolVerification = {
   evidence?: Record<string, unknown>;
 };
 
+export type ToolPreparationContext = Omit<ToolContext, "executionKey" | "executionFingerprint" | "executionAttempt" | "externalConsentToken">;
+
 export type ToolInputPreparation =
   | { ok: true; input: ToolInput }
   | { ok: false; error: string };
@@ -104,7 +106,7 @@ export type ToolSpec = {
   /** Recover a previously completed effect; null means no matching effect is observable. */
   reconcile?: (input: ToolInput, ctx: ToolContext) => Promise<ToolResult | null>;
   /** Materialize all context-derived action data before approval and persist it as input. */
-  prepareInput?: (input: ToolInput, ctx: ToolContext) => ToolInputPreparation;
+  prepareInput?: (input: ToolInput, ctx: ToolPreparationContext) => ToolInputPreparation;
   verify?: (input: ToolInput, ctx: ToolContext, result: ToolResult) => Promise<ToolVerification>;
   run: (input: ToolInput, ctx: ToolContext) => Promise<ToolResult>;
 };
