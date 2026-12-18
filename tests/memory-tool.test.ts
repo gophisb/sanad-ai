@@ -28,6 +28,22 @@ describe("memory tool — candidate controls", () => {
     expect(await db.select().from(memories).where(inArray(memories.sourceTaskId, [44]))).toHaveLength(0);
   });
 
+  it("rejects secret-like metadata and malformed validity dates", async () => {
+    const metadata = await memorySave.run(
+      { content: "تفضيل تقارير مختصرة", rationale: "API_KEY=sk-proj-12345678901234567890" },
+      context,
+    );
+    expect(metadata.ok).toBe(false);
+    expect(metadata.error).toBe("memory_metadata_rejected");
+
+    const date = await memorySave.run(
+      { content: "تفضيل تقارير مختصرة", validFrom: "not-a-date" },
+      context,
+    );
+    expect(date.ok).toBe(false);
+    expect(date.error).toBe("invalid_memory_dates");
+  });
+
   it("refuses writes when the owner disables the memory section", async () => {
     const policy = defaultPolicy();
     policy.memory_write.enabled = false;
