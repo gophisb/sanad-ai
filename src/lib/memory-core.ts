@@ -31,7 +31,10 @@ export function validateMemoryContent(value: unknown): MemoryCandidateCheck {
     /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/i,
     /\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|secret)\s*[:=]\s*["']?[^\s"']{8,}/i,
     /\bBearer\s+[A-Za-z0-9._~+\/-]{12,}/i,
-    /\bsk-[A-Za-z0-9]{16,}\b/i,
+    /\bsk-[A-Za-z0-9_-]{16,}\b/i,
+    /\bgh[pousr]_[A-Za-z0-9]{20,}\b/i,
+    /\bAKIA[0-9A-Z]{16}\b/i,
+    /\bxox[baprs]-[A-Za-z0-9-]{16,}\b/i,
   ];
   if (secretPatterns.some((pattern) => pattern.test(content))) {
     return { ok: false, reason: "يبدو أن المحتوى يتضمن سراً أو بيانات اعتماد؛ رُفض حفظه." };
