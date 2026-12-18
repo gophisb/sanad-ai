@@ -11,12 +11,14 @@ describe("conversation routing", () => {
     expect(isConversationalRequest("السلام عليكم، كيف حالك؟")).toBe(true);
     expect(isConversationalRequest("ما عاصمة الجزائر؟")).toBe(true);
     expect(isConversationalRequest("هل تستطيع قراءة رسائل البريد؟")).toBe(true);
-    expect(isConversationalRequest("ما معنى البريد الإلكتروني؟")).toBe(true);\n    expect(isConversationalRequest("ماذا تعرف عن الذكاء الاصطناعي؟")).toBe(true);
+    expect(isConversationalRequest("ما معنى البريد الإلكتروني؟")).toBe(true);
+    expect(isConversationalRequest("ماذا تعرف عن الذكاء الاصطناعي؟")).toBe(true);
   });
 
   it("keeps explicit operational requests on the task engine", () => {
     expect(isConversationalRequest("اقرأ رسائل البريد ولخّصها في تقرير")).toBe(false);
-    expect(isConversationalRequest("ما آخر الإيميلات؟")).toBe(false);\n    expect(isConversationalRequest("ماذا تعرف عني؟")).toBe(false);
+    expect(isConversationalRequest("ما آخر الإيميلات؟")).toBe(false);
+    expect(isConversationalRequest("ماذا تعرف عني؟")).toBe(false);
     expect(isConversationalRequest("حلّل ملف المبيعات وأنشئ تقريراً")).toBe(false);
     expect(isConversationalRequest("اعرض ملاحظات المشروع")).toBe(false);
     expect(isConversationalRequest("ابحث في الإنترنت عن أحدث إصدارات Next.js")).toBe(false);
