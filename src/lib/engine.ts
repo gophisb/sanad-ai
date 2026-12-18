@@ -670,8 +670,12 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
           },
         });
         result = recovered ?? await spec.run(executionInput, ctx);
-      } else if (executionStep.attempts > 1 && spec.retrySafety === "manual_only") {
-        throw new Error("هذا الإجراء لا يسمح بإعادة المحاولة الآلية؛ يلزم تدخل ومراجعة يدوية.");
+      } else if (executionStep.attempts > 1 && spec.retrySafety !== "safe_retry") {
+        throw new Error(
+          spec.retrySafety === "manual_only"
+            ? "هذا الإجراء يتطلب تدخلاً ومراجعة يدوية قبل أي إعادة."
+            : "لا توجد سياسة استعادة صريحة لهذه الأداة؛ أُوقفت الإعادة تلقائياً.",
+        );
       } else {
         result = await spec.run(executionInput, ctx);
       }
