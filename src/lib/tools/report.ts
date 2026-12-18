@@ -9,6 +9,8 @@ function nowLabel(): string {
 }
 
 function prepareReport(input: Record<string, unknown>, ctx: Parameters<NonNullable<ToolSpec["prepareInput"]>>[1]): ToolInputPreparation {
+  // Prepared content is persisted before approval; preserve it byte-for-byte on retries.
+  if (asString(input.content).trim().length > 0) return { ok: true, input };
   const usable = ctx.previous.filter((item) => item.summary.trim().length > 0);
   if (usable.length === 0) return { ok: false, error: "لا توجد نتائج سابقة لبناء التقرير." };
 
