@@ -656,25 +656,6 @@ export async function decideApproval(
   if (step.status !== "awaiting_approval") return { ok: false, error: NOT_AWAITING };
   const cleanNote = note ? note.slice(0, 500) : null;
   const approvalTimestamp = new Date();
-  let externalApproval: Record<string, string> | undefined;
-  if (decision === "granted" && step.tool === "web.search") {
-    const destination = installedSearchConsentInfo();
-    const input = asRecord(step.input);
-    const requestDigest = searchRequestDigest(
-      asString(input.query).trim(),
-      Math.min(Math.max(asNumber(input.limit, 5), 1), 10),
-    );
-    if (!destination || !requestDigest ||
-        expectedExternal?.provider !== destination.name ||
-        expectedExternal?.host !== destination.host) {
-      return { ok: false, error: "تغيّرت وجهة البحث؛ حدّث المهمة وراجع المزوّد والمضيف قبل الموافقة." };
-    }
-    externalApproval = createSearchApprovalScope(
-      { provider: destination.name, host: destination.host },
-      requestDigest,
-      approvalTimestamp,
-    ) ?? undefined;
-  }
   await logEventStrict("APPROVAL_DECISION_REQUESTED", {
     actor: "owner",
     severity: "notice",
@@ -711,7 +692,55 @@ export async function decideApproval(
   if (!(await auditGuardActive())) {
     throw new Error("Append-only audit guard is not active; sensitive operation blocked");
   }
-  const grantApplied = await db.transaction(async (tx) => {
+  const currentPolicy = await getPolicy();
+  const grantResult = await db.transaction(async (tx) => {
+    const [lockedStep] = await tx
+      .select()
+      .from(taskSteps)
+      .where(awaiting)
+      .limit(1)
+      .for("update");
+    if (!lockedStep) return { ok: false as const, error: NOT_AWAITING };
+
+    const validated = validateToolInput(lockedStep.tool, lockedStep.input ?? {});
+    if (!validated.ok) {
+      return { ok: false as const, error: `لا يمكن اعتماد مدخلات غير صالحة: ${validated.error}` };
+    }
+
+    const actionApproval = createActionApprovalScope({
+      taskId,
+      stepId,
+      tool: lockedStep.tool,
+      input: validated.input,
+      policyVersion: currentPolicy.version,
+    }, approvalTimestamp);
+    if (!actionApproval) {
+      return { ok: false as const, error: "تعذّر إنشاء بصمة موافقة آمنة لهذا الفعل." };
+    }
+
+    let externalApproval: Record<string, string> | undefined;
+    if (lockedStep.tool === "web.search") {
+      const destination = installedSearchConsentInfo();
+      const input = validated.input;
+      const requestDigest = searchRequestDigest(
+        asString(input.query).trim(),
+        Math.min(Math.max(asNumber(input.limit, 5), 1), 10),
+      );
+      if (!destination || !requestDigest ||
+          expectedExternal?.provider !== destination.name ||
+          expectedExternal?.host !== destination.host) {
+        return { ok: false as const, error: "تغيّرت وجهة البحث؛ حدّث المهمة وراجع المزوّد والمضيف قبل الموافقة." };
+      }
+      externalApproval = createSearchApprovalScope(
+        { provider: destination.name, host: destination.host },
+        requestDigest,
+        approvalTimestamp,
+      ) ?? undefined;
+      if (!externalApproval) {
+        return { ok: false as const, error: "تعذّر إنشاء نطاق موافقة البحث." };
+      }
+    }
+
     const updated = await tx
       .update(taskSteps)
       .set({
@@ -723,19 +752,24 @@ export async function decideApproval(
       })
       .where(awaiting)
       .returning({ id: taskSteps.id });
-    if (updated.length === 0) return false;
+    if (updated.length === 0) return { ok: false as const, error: NOT_AWAITING };
+
     await tx.insert(auditEvents).values({
       actor: "owner",
       event: "APPROVAL_GRANTED",
       severity: "notice",
       detail: {
-        taskId, stepId, tool: step.tool, note: cleanNote,
+        taskId,
+        stepId,
+        tool: lockedStep.tool,
+        note: cleanNote,
+        actionApproval,
         ...(externalApproval ? { externalApproval } : {}),
       },
     });
-    return true;
+    return { ok: true as const };
   });
-  if (!grantApplied) return { ok: false, error: NOT_AWAITING };
+  if (!grantResult.ok) return { ok: false, error: grantResult.error };
 
   const fresh = await getTaskDetail(taskId);
   if (!fresh || fresh.task.status === "paused" || TERMINAL.has(fresh.task.status)) {
