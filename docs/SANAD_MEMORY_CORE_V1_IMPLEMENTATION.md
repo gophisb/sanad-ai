@@ -1,6 +1,6 @@
 # SANAD MEMORY CORE V1 — Implementation Notes
 
-الحالة: تنفيذ على فرع مستقل؛ لم يُدمج بعد في `main`.
+الحالة: مدمج في `main` عند commit `d461af97301b09875b64ee362f71661b4cd783d9` عبر PR #18. اجتازت النسخة النهائية قبل الدمج 142 اختباراً وTypeScript وESLint وNext.js Build. يلزم تطبيق schema على قاعدة تشغيل سند بعد نسخة احتياطية.
 الفرع: `feat/sanad-memory-core-v1-implementation`
 المرجع: `docs/SANAD_MEMORY_ARCHITECTURE_V1.md`
 
@@ -30,7 +30,7 @@
 
 ## ترحيل قاعدة البيانات
 
-المشروع لا يستخدم حالياً مجلد migrations مُداراً؛ إعداد Drizzle الحالي يقرأ `src/db/schema.ts` ويستخدم `drizzle-kit push`. بعد اعتماد الفرع، خذ نسخة احتياطية وتحقق من `DATABASE_URL` ثم طبّق المخطط على قاعدة الهدف باستخدام:
+المشروع لا يستخدم حالياً مجلد migrations مُداراً؛ `drizzle.config.ts` يقرأ `DATABASE_URL` من `.env` عبر dotenv ويطبق `src/db/schema.ts`. بعد اعتماد الإصدار، خذ نسخة احتياطية وتحقق من أن `DATABASE_URL` يشير إلى قاعدة التطبيق المقصودة، ثم طبّق المخطط باستخدام:
 
 ```bash
 npx drizzle-kit push

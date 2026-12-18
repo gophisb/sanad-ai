@@ -1,7 +1,7 @@
 # SANAD MEMORY CORE V1
 ## وثيقة المعمارية والضوابط — مسودة مرجعية قبل التنفيذ
 
-- الحالة: المعمارية المرجعية لـ V1؛ توجد تطبيقات جزئية على الفرع `feat/sanad-memory-core-v1-implementation` قيد CI ولم تُدمج بعد. راجع `docs/SANAD_MEMORY_CORE_V1_IMPLEMENTATION.md` للحالة التنفيذية.
+- الحالة: تم تنفيذ SANAD MEMORY CORE V1 ودمجه في `main` عند commit `d461af97301b09875b64ee362f71661b4cd783d9`. اجتازت نسخة الدمج المسبق 142 اختباراً وTypeScript وESLint وNext.js Build. راجع `docs/SANAD_MEMORY_CORE_V1_IMPLEMENTATION.md` لحدود التشغيل والترحيل.
 - المستودع: `gophisb/sanad-ai`
 - الفرع المرجعي عند إعداد هذه الوثيقة: `main`
 - Commit المرجعي المفحوص: `1b7cbd914f64674408f7c3f9b10f2177b8e295e1`

@@ -17,13 +17,12 @@ unzip commander-ai-v1.2.0-source.zip && cd commander-ai
 cp .env.example .env               # عدّل DATABASE_URL
 npm ci
 npx drizzle-kit push               # إنشاء الجداول (بصلاحية مالك القاعدة)
-npx vitest run                     # اختياري: 127 اختباراً على قاعدة commander_test المؤقتة
+npx vitest run                     # اختياري: 142 اختباراً على قاعدة commander_test المؤقتة
 npm run build
 npx next start -H 127.0.0.1 -p 3000
 ```
 
-> **ملاحظة:** `drizzle.config.json` يحتوي عنوان القاعدة الافتراضي
-> (`postgres:postgres@127.0.0.1:5432/app_db`). عدّله إن اختلف عنوان قاعدتك.
+> **مهم:** `drizzle.config.ts` يقرأ `DATABASE_URL` من ملف `.env` عبر dotenv. تأكد أن العنوان يشير إلى قاعدة التطبيق المقصودة وخذ نسخة احتياطية قبل `drizzle-kit push`. إعداد الاختبارات `drizzle.test.config.ts` منفصل ويستخدم قاعدة `commander_test`.
 
 **أول فتح:** افتح `http://localhost:3000` — تظهر صفحة المنتج — اضغط «تشغيل الوكيل» (`/console`) ثم أنشئ عبارة مرور المالك (10 أحرف على الأقل).
 
@@ -88,14 +87,16 @@ proot-distro login ubuntu --termux-home -- bash -lc 'cd ~/commander-ai && COMMAN
 - **الدور منخفض الصلاحيات (موصى به):** التطبيق يكتب ويقرأ، لكنه لا يستطيع تعديل سجل التدقيق أو تعطيل حمايته:
 
 ```bash
-OWNER_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/app_db \
-APP_ROLE=commander_app APP_PASSWORD='كلمة-مرور-طويلة-عشوائية-16+' \
-node scripts/db/least-privilege.mjs
-# ثم في .env:
+export OWNER_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/app_db
+APP_ROLE=commander_app APP_PASSWORD='كلمة-مرور-طويلة-عشوائية-16+' node scripts/db/least-privilege.mjs
+# طبّق تغييرات المخطط بدور المالك:
+DATABASE_URL="$OWNER_DATABASE_URL" npx drizzle-kit push
+# ثم في .env اترك اتصال التطبيق منخفض الصلاحيات:
 # DATABASE_URL=postgresql://commander_app:...@127.0.0.1:5432/app_db
+unset OWNER_DATABASE_URL
 ```
 
-  شغّل `npx drizzle-kit push` دائماً بدور المالك (عبر `drizzle.config.json`)، لا بدور التطبيق.
+لا تشغّل تحديث المخطط بدور التطبيق؛ اترك `DATABASE_URL` في `.env` على دور التطبيق عند تشغيل الخادم.
 
 ## 4. التحقق من الحزمة وسجل التدقيق
 
