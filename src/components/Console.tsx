@@ -118,8 +118,7 @@ export default function Console({
         <section className="rounded-3xl border border-white/10 bg-gradient-to-bl from-emerald-500/10 via-white/[0.03] to-cyan-500/10 p-5 shadow-2xl shadow-black/30">
           <h1 className="text-xl font-black text-slate-50">مركز القيادة</h1>
           <p className="mt-1 text-xs leading-relaxed text-slate-300">
-            اكتب سؤالاً أو طلباً بالعربية. الأسئلة العامة تسلك مسار محادثة منفصلاً دون إنشاء مهمة؛ أما الأعمال التنفيذية فتمر عبر المخطِّط ومحرك المهام
-            عبر بوابة أمان مستقلة تطلب موافقتك قبل أي إجراء حساس.
+            اكتب سؤالاً أو طلباً بالعربية. الأسئلة العامة تسلك مسار محادثة منفصلاً دون إنشاء مهمة؛ أما الأعمال التنفيذية فتمر عبر المخطِّط ومحرك المهام وبوابة أمان مستقلة تطلب موافقتك قبل أي إجراء حساس.
           </p>
 
           <label htmlFor="command" className="mt-4 block text-[11px] font-semibold text-slate-400">
