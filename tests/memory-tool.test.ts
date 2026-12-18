@@ -2,13 +2,42 @@ import { afterEach, describe, expect, it } from "vitest";
 import { db } from "@/db";
 import { memories } from "@/db/schema";
 import { inArray } from "drizzle-orm";
-import { memoryRecall } from "@/lib/tools/memory";
+import { memoryRecall, memorySave } from "@/lib/tools/memory";
+import { defaultPolicy } from "@/lib/policy";
 
 let insertedIds: number[] = [];
 
 afterEach(async () => {
   if (insertedIds.length) await db.delete(memories).where(inArray(memories.id, insertedIds));
   insertedIds = [];
+});
+
+describe("memory tool — candidate controls", () => {
+  const context = {
+    taskId: 44,
+    taskTitle: "اختبار",
+    command: "اختبار",
+    previous: [],
+    policy: defaultPolicy(),
+  };
+
+  it("rejects credential-like content before writing", async () => {
+    const result = await memorySave.run({ content: "API_KEY=sk-proj-12345678901234567890" }, context);
+    expect(result.ok).toBe(false);
+    expect(result.error).toBe("memory_candidate_rejected");
+    expect(await db.select().from(memories).where(inArray(memories.sourceTaskId, [44]))).toHaveLength(0);
+  });
+
+  it("refuses writes when the owner disables the memory section", async () => {
+    const policy = defaultPolicy();
+    policy.memory_write.enabled = false;
+    const result = await memorySave.run(
+      { content: "معلومة اختبارية صالحة" },
+      { ...context, policy },
+    );
+    expect(result.ok).toBe(false);
+    expect(result.error).toBe("memory_write disabled");
+  });
 });
 
 describe("memory tool — persistent retrieval", () => {
