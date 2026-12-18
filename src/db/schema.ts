@@ -1,4 +1,5 @@
 import {
+  AnyPgColumn,
   boolean,
   index,
   integer,
@@ -96,7 +97,7 @@ export const memories = pgTable("memories", {
   validFrom: timestamp("valid_from", { withTimezone: true }).notNull().defaultNow(),
   validUntil: timestamp("valid_until", { withTimezone: true }),
   recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
-  supersededBy: integer("superseded_by"),
+  supersededBy: integer("superseded_by").references((): AnyPgColumn => memories.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   index("memories_kind_idx").on(table.kind),
