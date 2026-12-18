@@ -99,6 +99,40 @@ export const fileWrite: ToolSpec = {
   risk: "sensitive",
   section: "file_write",
   inputs: ["path", "content"],
+  retrySafety: "reconcile_first",
+  async reconcile(input, ctx) {
+    const rel = asString(input.path);
+    const content = asString(input.content);
+    const scoped = resolveScopedPath(rel, ctx.policy.file_write.allowed_dirs);
+    if (!scoped.ok) {
+      return { ok: false, summary: "تعذّر التحقق من أثر الكتابة ضمن النطاق الحالي؛ لم تُكرر العملية.", error: scoped.reason };
+    }
+    let stat: fs.Stats;
+    try {
+      stat = fs.lstatSync(scoped.abs);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      return { ok: false, summary: "تعذّر فحص الملف السابق؛ أُوقفت الإعادة بأمان.", error: "file reconciliation failed" };
+    }
+    if (!stat.isFile() || stat.isSymbolicLink()) {
+      return { ok: false, summary: "المسار الموجود ليس ملفاً عادياً؛ أُوقفت الإعادة دون تعديل.", error: "existing target is not a regular file" };
+    }
+    try {
+      const actual = fs.readFileSync(scoped.abs);
+      const expectedHash = crypto.createHash("sha256").update(content, "utf8").digest("hex");
+      const actualHash = crypto.createHash("sha256").update(actual).digest("hex");
+      if (actualHash !== expectedHash) {
+        return { ok: false, summary: "الملف موجود لكن محتواه لا يطابق الفعل المطلوب؛ لم تتم الكتابة فوقه. يلزم تدخل المالك.", error: "file reconciliation conflict" };
+      }
+      return {
+        ok: true,
+        summary: `تمت مطابقة الملف \`${scoped.rel}\` مع المحتوى المطلوب؛ لم تُكرر الكتابة.`,
+        data: { path: scoped.rel, bytes: actual.byteLength, lines: content.split("\\n").length, sha256: actualHash },
+      };
+    } catch {
+      return { ok: false, summary: "تعذّرت قراءة الملف للتحقق من أثر الكتابة؛ أُوقفت الإعادة.", error: "file reconciliation read failed" };
+    }
+  },
   prepareInput(input, ctx) {
     let content = asString(input.content);
     if (content.trim().length === 0) {
