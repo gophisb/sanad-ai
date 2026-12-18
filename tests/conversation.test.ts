@@ -16,6 +16,8 @@ describe("conversation routing", () => {
     expect(isConversationalRequest("رسائل البريد")).toBe(true);
     expect(isConversationalRequest("مبيعات")).toBe(true);
     expect(isConversationalRequest("بيانات")).toBe(true);
+    expect(isConversationalRequest("حلل الفكرة التالية")).toBe(true);
+    expect(isConversationalRequest("قارن بين فكرتين")).toBe(true);
     expect(isConversationalRequest("ماذا تعرف عن الذكاء الاصطناعي؟")).toBe(true);
   });
 
@@ -23,6 +25,8 @@ describe("conversation routing", () => {
     expect(isConversationalRequest("اقرأ رسائل البريد ولخّصها في تقرير")).toBe(false);
     expect(isConversationalRequest("افتح صندوق الوارد")).toBe(false);
     expect(isConversationalRequest("حلل بيانات الموظفين")).toBe(false);
+    expect(isConversationalRequest("حلل ملف المبيعات")).toBe(false);
+    expect(isConversationalRequest("قارن المبيعات حسب المنطقة")).toBe(false);
     expect(isConversationalRequest("ما آخر الإيميلات؟")).toBe(false);
     expect(isConversationalRequest("آخر الإيميلات")).toBe(false);
     expect(isConversationalRequest("ماذا تعرف عني؟")).toBe(false);
