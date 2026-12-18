@@ -21,19 +21,25 @@ _الإصدار 1.2.0 — بعد الدفعة الثانية (انظر `BATCH2_E
 | المزوّد الخارجي | ⚠️ | جاهز؛ غير مختبر بمفتاح حقيقي |
 | مسار Android/Termux | ⚠️ | موثّق في `INSTALL.md`؛ غير مختبر على جهاز فعلي |
 
-## 2. الاختبارات (127)
+## 2. الاختبارات (157)
 
-| الملف | المجال | العدد |
-| --- | --- | --- |
-| `tests/engine.test.ts` | دورة حياة المهام، الترتيب، الموافقات، التزامن، الاسترداد | 17 |
-| `tests/security-core.test.ts` | البوابة، السياسة، المسارات، الجذر، حارس التدقيق | 29 |
-| `tests/tools.test.ts` | أدوات الملفات والبيانات والبريد والتدقيق | 10 |
-| `tests/auth.test.ts` | scrypt، الرموز، CSRF، القفل، حارس المسارات | 20 |
-| `tests/planner.test.ts` | المخطط + تحقق خطط النموذج | 11 |
-| `tests/batch2.test.ts` | حدود المعدل، سلسلة التدقيق، الأدوات الجديدة، 30 طلباً عربياً، الدور المنخفض، الإقلاع | 40 |
+آخر دليل CI مثبت: [run #305](https://github.com/gophisb/sanad-ai/actions/runs/50246243101) على commit `48f350342f5d5c712f75ff549fba98893ae28070` — نجحت الملفات العشرة وجميع الاختبارات الـ157.
+
+| الملف | عدد الاختبارات |
+| --- | ---: |
+| `tests/security-core.test.ts` | 40 |
+| `tests/engine.test.ts` | 19 |
+| `tests/batch2.test.ts` | 40 |
+| `tests/tools.test.ts` | 13 |
+| `tests/auth-session.test.ts` | 8 |
+| `tests/planner.test.ts` | 11 |
+| `tests/external-approval-scope.test.ts` | 7 |
+| `tests/task-state-machine.test.ts` | 5 |
+| `tests/tool-verification.test.ts` | 3 |
+| `tests/approval.test.ts` | 11 |
+| **المجموع** | **157** |
 
 التشغيل: `npx vitest run` (قاعدة `commander_test` تُعاد بناؤها كل مرة + جذر مؤقت لكل ملف).
-
 ## 3. غير موجود (مقصود أو مؤجّل)
 
 تنفيذ أوامر النظام، تكامل Gmail/التقويم الحقيقي، تعدد المستخدمين، APK أصلي، اختبارات متصفح E2E.
