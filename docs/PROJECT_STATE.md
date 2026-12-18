@@ -30,13 +30,15 @@ _الإصدار 1.2.0 — بعد الدفعة الثانية (انظر `BATCH2_E
 | `tests/batch2.test.ts` | حدود المعدل، سلسلة التدقيق، الأدوات الجديدة، 30 طلباً عربياً، الدور المنخفض، الإقلاع | 40 |
 | `tests/tools.test.ts` | أدوات الملفات والبيانات والبريد والتدقيق ومصالحة الكتابة | 14 |
 | `tests/auth-session.test.ts` | الجلسات، المصادقة، CSRF، القفل | 8 |
-| `tests/planner.test.ts` | المخطط المحلي والتحقق الصارم لخطط النموذج | 26 |\n| `tests/planner-evaluation.test.ts` | خط أساس تقييم المخطط العربي واختيار الأدوات والنفي والغموض | 18 |
+| `tests/planner.test.ts` | المخطط المحلي والتحقق الصارم لخطط النموذج | 26 |
+| `tests/planner-evaluation.test.ts` | خط أساس تقييم المخطط العربي واختيار الأدوات والنفي والغموض | 18 |
 | `tests/action-approval-scope.test.ts` | بصمة الفعل، صلاحية الموافقة، الوجهة، ومطابقة المدخلات | 10 |
 | `tests/external-approval-scope.test.ts` | ربط موافقة البحث بالوجهة والطلب | 7 |
 | `tests/task-state-machine.test.ts` | انتقالات حالة المهمة | 5 |
 | `tests/tool-input-contracts.test.ts` | عقود مدخلات الأدوات وسياسة إعادة المحاولة | 6 |
 | `tests/tool-verification.test.ts` | التحقق بعد الأثر | 3 |
-| `tests/approval.test.ts` | تحليل قرار موافقة المالك | 11 |\n| `tests/execution-idempotency.test.ts` | ثبات هوية التنفيذ وتغير بصمة الفعل | 3 |
+| `tests/approval.test.ts` | تحليل قرار موافقة المالك | 11 |
+| `tests/execution-idempotency.test.ts` | ثبات هوية التنفيذ وتغير بصمة الفعل | 3 |
 
 التشغيل: `npx vitest run` (قاعدة `commander_test` معزولة). آخر إثبات CI على هذا الفرع: 14 ملف اختبار، 215 اختباراً ناجحاً، ونجاح TypeScript وESLint والبناء على commit `0dbdcba` (run #420). رابط التشغيل: https://github.com/gophisb/sanad-ai/actions/runs/50275244939. اجتياز CI لا يثبت الجاهزية الإنتاجية أو سلامة كل الحالات. بقيت 4 ثغرات متوسطة في npm audit، دون عالية أو حرجة. كما أظهر البناء 4 تحذيرات Turbopack عن تتبع الوصول الديناميكي لنظام الملفات في `src/lib/paths.ts`؛ لم تُعالج في هذه الدفعة. التفاصيل في `SIDE_EFFECT_IDEMPOTENCY_AND_RECOVERY.md`.
 
