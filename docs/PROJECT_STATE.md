@@ -21,7 +21,7 @@ _الإصدار 1.2.0 — بعد الدفعة الثانية (انظر `BATCH2_E
 | المزوّد الخارجي | ⚠️ | جاهز؛ غير مختبر بمفتاح حقيقي |
 | مسار Android/Termux | ⚠️ | موثّق في `INSTALL.md`؛ غير مختبر على جهاز فعلي |
 
-## 2. الاختبارات (175 — CI run #351)
+## 2. الاختبارات (176 — CI run #361)
 
 | الملف | المجال | العدد |
 | --- | --- | --- |
@@ -31,14 +31,14 @@ _الإصدار 1.2.0 — بعد الدفعة الثانية (انظر `BATCH2_E
 | `tests/tools.test.ts` | أدوات الملفات والبيانات والبريد والتدقيق | 13 |
 | `tests/auth-session.test.ts` | الجلسات، المصادقة، CSRF، القفل | 8 |
 | `tests/planner.test.ts` | المخطط المحلي والتحقق الصارم لخطط النموذج | 13 |
-| `tests/action-approval-scope.test.ts` | بصمة الفعل، صلاحية الموافقة، ومطابقة المدخلات | 9 |
+| `tests/action-approval-scope.test.ts` | بصمة الفعل، صلاحية الموافقة، الوجهة، ومطابقة المدخلات | 10 |
 | `tests/external-approval-scope.test.ts` | ربط موافقة البحث بالوجهة والطلب | 7 |
 | `tests/task-state-machine.test.ts` | انتقالات حالة المهمة | 5 |
 | `tests/tool-input-contracts.test.ts` | عقود مدخلات الأدوات | 5 |
 | `tests/tool-verification.test.ts` | التحقق بعد الأثر | 3 |
 | `tests/approval.test.ts` | تحليل قرار موافقة المالك | 11 |
 
-التشغيل: `npx vitest run` (قاعدة `commander_test` معزولة). آخر إثبات CI: 12 ملف اختبار، 175 اختباراً ناجحاً على commit `c8bfefb`.
+التشغيل: `npx vitest run` (قاعدة `commander_test` معزولة). آخر إثبات CI: 12 ملف اختبار، 176 اختباراً ناجحاً على commit `1ee176b`.
 
 ## 3. غير موجود (مقصود أو مؤجّل)
 
