@@ -50,11 +50,14 @@ function StepCard({
   const markdown = typeof step.result?.data?.markdown === "string" ? step.result.data.markdown : "";
   const memoryInput = step.tool === "memory.save" ? (step.input ?? {}) : null;
   const memoryContent = typeof memoryInput?.content === "string" ? memoryInput.content : "";
-  const memoryMetadata = [
-    typeof memoryInput?.rationale === "string" ? memoryInput.rationale : "",
-    typeof memoryInput?.projectKey === "string" ? memoryInput.projectKey : "",
-    Array.isArray(memoryInput?.tags) ? memoryInput.tags.filter((tag): tag is string => typeof tag === "string").join(" ") : "",
-  ].join(" ");
+  const memoryKind = typeof memoryInput?.kind === "string" ? memoryInput.kind : null;
+  const memoryProjectKey = typeof memoryInput?.projectKey === "string" ? memoryInput.projectKey : null;
+  const memoryRationale = typeof memoryInput?.rationale === "string" ? memoryInput.rationale : null;
+  const memoryValidUntil = typeof memoryInput?.validUntil === "string" ? memoryInput.validUntil : null;
+  const memoryTags = Array.isArray(memoryInput?.tags)
+    ? memoryInput.tags.filter((tag): tag is string => typeof tag === "string")
+    : [];
+  const memoryMetadata = [memoryRationale ?? "", memoryProjectKey ?? "", ...memoryTags].join(" ");
   const memoryPreviewRedacted = containsLikelySecret(memoryContent) || containsLikelySecret(memoryMetadata);
   return (
     <li className="relative rounded-2xl border border-white/10 bg-slate-950/50 p-4">
@@ -104,11 +107,11 @@ function StepCard({
           <p className="mt-1 whitespace-pre-wrap break-words text-xs text-slate-200">
             {memoryPreviewRedacted ? "[حُجب المحتوى لاحتمال احتوائه على بيانات اعتماد سرية؛ سيُرفض حفظه]" : memoryContent || "لا يوجد محتوى صالح ظاهر."}
           </p>
-          {!memoryPreviewRedacted && typeof memoryInput?.kind === "string" && <p className="mt-2 text-[11px] text-slate-400">النوع: {memoryInput.kind}</p>}
-          {!memoryPreviewRedacted && typeof memoryInput?.projectKey === "string" && <p className="mt-1 text-[11px] text-slate-400">المشروع: {memoryInput.projectKey}</p>}
-          {!memoryPreviewRedacted && typeof memoryInput?.rationale === "string" && <p className="mt-1 text-[11px] text-slate-400">السياق/السبب: {memoryInput.rationale}</p>}
-          {!memoryPreviewRedacted && Array.isArray(memoryInput?.tags) && <p className="mt-1 text-[11px] text-slate-400">الوسوم: {memoryInput.tags.filter((tag): tag is string => typeof tag === "string").join("، ")}</p>}
-          {!memoryPreviewRedacted && typeof memoryInput?.validUntil === "string" && <p className="mt-1 text-[11px] text-slate-400">صالحة حتى: {memoryInput.validUntil}</p>}
+          {!memoryPreviewRedacted && memoryKind && <p className="mt-2 text-[11px] text-slate-400">النوع: {memoryKind}</p>}
+          {!memoryPreviewRedacted && memoryProjectKey && <p className="mt-1 text-[11px] text-slate-400">المشروع: {memoryProjectKey}</p>}
+          {!memoryPreviewRedacted && memoryRationale && <p className="mt-1 text-[11px] text-slate-400">السياق/السبب: {memoryRationale}</p>}
+          {!memoryPreviewRedacted && memoryTags.length > 0 && <p className="mt-1 text-[11px] text-slate-400">الوسوم: {memoryTags.join("، ")}</p>}
+          {!memoryPreviewRedacted && memoryValidUntil && <p className="mt-1 text-[11px] text-slate-400">صالحة حتى: {memoryValidUntil}</p>}
           <p className="mt-2 text-[11px] text-amber-200/80">لن تُحفظ هذه المعلومة إلا بعد موافقتك على هذا المحتوى تحديداً.</p>
         </div>
       )}
