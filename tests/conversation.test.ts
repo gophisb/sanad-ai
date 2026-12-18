@@ -27,7 +27,6 @@ describe("conversation routing", () => {
   it("keeps unsupported writing requests out of the legacy task fallback", () => {
     expect(isConversationalRequest("اكتب رسالة شكر قصيرة")).toBe(true);
     expect(isConversationalRequest("اشرح الفرق بين الوكيل والمساعد")).toBe(true);
-    expect(isConversationalRequest("اكتب رسالة شكر قصيرة")).toBe(true);
     expect(isConversationalRequest("ارسل رسالة شكر قصيرة")).toBe(true);
     expect(isConversationalRequest("احسب 2 + 2")).toBe(true);
   });
