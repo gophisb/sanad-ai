@@ -263,12 +263,12 @@ export async function respondWithProvider(
   const safeMemories = memoryContext.slice(0, 6).map((item) => ({
     id: item.id,
     kind: item.kind,
-    content: item.content,
+    content: typeof item.content === "string" ? item.content.slice(0, 1000) : "",
     sourceType: item.sourceType,
     verificationStatus: item.verificationStatus,
     confidence: item.confidence,
-    projectKey: item.projectKey,
-    rationale: item.rationale,
+    projectKey: typeof item.projectKey === "string" ? item.projectKey.slice(0, 120) : null,
+    rationale: typeof item.rationale === "string" ? item.rationale.slice(0, 300) : null,
     validFrom: item.validFrom,
     validUntil: item.validUntil,
   }));
