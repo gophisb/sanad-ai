@@ -263,7 +263,7 @@ export function buildLocalPlan(command: string): Plan {
     mentions(normalized, [...KEYWORDS.compare]) &&
     (mentions(normalized, [...KEYWORDS.data]) || mentions(normalized, [...KEYWORDS.compareSubject]))
   ) {
-    const target = pickFile(files, normalized, [".csv", ".json"]);
+    const target = pickFile(files, normalized, [".csv", ".json"], [], true);
     if (target) {
       const hints = extractCompareHints(command);
       steps.push({
@@ -346,7 +346,7 @@ export function buildLocalPlan(command: string): Plan {
   }
 
   if (mentions(normalized, [...KEYWORDS.data])) {
-    const target = pickFile(files, normalized, [".csv", ".json"]);
+    const target = pickFile(files, normalized, [".csv", ".json"], [], true);
     steps.push({
       title: "جرد مساحة العمل",
       description: "تحديد ملف البيانات المناسب للتحليل.",
@@ -361,20 +361,27 @@ export function buildLocalPlan(command: string): Plan {
         input: { path: target.path },
       });
     } else {
-      steps.push({
-        title: "محاولة قراءة ملف نصي",
-        description: "لم يوجد ملف بيانات في مساحة العمل؛ سيُقرأ أول ملف نصي متاح.",
-        tool: "file.read",
-        input: { path: pickFile(files, normalized, [".md", ".txt"])?.path ?? "workspace/notes.md" },
-      });
+      return {
+        title: `تحديد ملف البيانات: ${firstLine(command, 50)}`,
+        intent: "general",
+        summary: "لم يُحدَّد ملف بيانات واضح؛ لن يختار سند ملفاً عشوائياً أو يقرأ ملفاً غير مقصود.",
+        steps: [
+          {
+            title: "عرض ملفات مساحة العمل",
+            description: "عرض أسماء الملفات المتاحة فقط حتى يحدد المالك ملف البيانات المقصود.",
+            tool: "workspace.list",
+            input: {},
+          },
+        ],
+        planner: "local",
+        note: "لم أتمكن من تحديد ملف البيانات بثقة. حدّد اسم الملف أو اطلب «حلّل ملف المبيعات» أو «حلّل بيانات الموظفين». لن أقرأ ملفاً بالتخمين.",
+      };
     }
     pushReport();
     return {
       title: `تحليل بيانات: ${firstLine(command, 50)}`,
       intent: "data_analysis",
-      summary: target
-        ? `تحليل الملف ${target.path} ثم إعداد تقرير بالنتائج.`
-        : "لم يُعثر على ملف بيانات؛ سيُقرأ ملف نصي ثم يُنشأ تقرير.",
+      summary: `تحليل الملف ${target.path} ثم إعداد تقرير بالنتائج.`,
       steps,
       planner: "local",
     };
