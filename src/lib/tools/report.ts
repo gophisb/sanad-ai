@@ -2,59 +2,70 @@ import crypto from "node:crypto";
 import { db } from "@/db";
 import { documents } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { asString, type ToolSpec } from "@/lib/types";
+import { asString, type ToolInputPreparation, type ToolSpec } from "@/lib/types";
 
 function nowLabel(): string {
   return new Date().toISOString().replace("T", " ").slice(0, 16) + " UTC";
+}
+
+function prepareReport(input: Record<string, unknown>, ctx: Parameters<NonNullable<ToolSpec["prepareInput"]>>[1]): ToolInputPreparation {
+  const usable = ctx.previous.filter((item) => item.summary.trim().length > 0);
+  if (usable.length === 0) return { ok: false, error: "لا توجد نتائج سابقة لبناء التقرير." };
+
+  const title = asString(input.title).trim() || ctx.taskTitle;
+  const body = usable
+    .map((item) => {
+      const markdown = asString(item.data?.markdown);
+      const section = [`### ${item.idx + 1}. ${item.title}`, "", `> ${item.summary}`, ""];
+      if (markdown.length > 0) section.push(markdown, "");
+      return section.join("\n");
+    })
+    .join("\n");
+
+  const content = [
+    `# ${title}`,
+    "",
+    `- **مهمة رقم:** #${ctx.taskId}`,
+    `- **الطلب الأصلي:** ${ctx.command}`,
+    `- **تاريخ الإنشاء:** ${nowLabel()}`,
+    "- **أُنشئ بواسطة:** COMMANDER AI — مسار محلي أولاً",
+    "",
+    "## الملخص التنفيذي",
+    "",
+    ...usable.map((item) => `- ${item.title}: ${item.summary}`),
+    "",
+    "## التفاصيل",
+    "",
+    body,
+    "## ملاحظة أمنية",
+    "",
+    "أُنتج هذا التقرير بعد المرور عبر بوابة السياسة والموافقات وسُجّلت جميع خطواته في سجل التدقيق.",
+    "",
+  ].join("\n");
+
+  return { ok: true, input: { ...input, title, content } };
 }
 
 export const reportCreate: ToolSpec = {
   name: "report.create",
   title: "إنشاء تقرير",
   description:
-    "يبني تقريراً بصيغة Markdown من نتائج الخطوات السابقة ويحفظه في قاعدة البيانات. لا يكتب على القرص.",
+    "يبني تقريراً بصيغة Markdown من نتائج الخطوات السابقة ويحفظه في قاعدة البيانات. محتوى التقرير يُجهّز قبل أي موافقة ولا يكتب على القرص.",
   risk: "safe",
   section: "report_write",
   inputs: ["title"],
+  prepareInput(input, ctx) {
+    return prepareReport(input, ctx);
+  },
   async run(input, ctx) {
     if (!ctx.policy.report_write.enabled) {
       return { ok: false, summary: "إنشاء التقارير معطّل في السياسة.", error: "report_write disabled" };
     }
-    const usable = ctx.previous.filter((item) => item.summary.trim().length > 0);
-    if (usable.length === 0) {
-      return { ok: false, summary: "لا توجد نتائج سابقة لبناء التقرير.", error: "no inputs" };
-    }
     const title = asString(input.title).trim() || ctx.taskTitle;
-
-    const body = usable
-      .map((item) => {
-        const markdown = asString(item.data?.markdown);
-        const section = [`### ${item.idx + 1}. ${item.title}`, "", `> ${item.summary}`, ""];
-        if (markdown.length > 0) section.push(markdown, "");
-        return section.join("\n");
-      })
-      .join("\n");
-
-    const content = [
-      `# ${title}`,
-      "",
-      `- **مهمة رقم:** #${ctx.taskId}`,
-      `- **الطلب الأصلي:** ${ctx.command}`,
-      `- **تاريخ الإنشاء:** ${nowLabel()}`,
-      `- **أُنشئ بواسطة:** COMMANDER AI — مسار محلي أولاً`,
-      "",
-      "## الملخص التنفيذي",
-      "",
-      ...usable.map((item) => `- ${item.title}: ${item.summary}`),
-      "",
-      "## التفاصيل",
-      "",
-      body,
-      "## ملاحظة أمنية",
-      "",
-      "أُنتج هذا التقرير بعد المرور عبر بوابة السياسة والموافقات وسُجّلت جميع خطواته في سجل التدقيق.",
-      "",
-    ].join("\n");
+    const content = asString(input.content);
+    if (content.trim().length === 0) {
+      return { ok: false, summary: "محتوى التقرير غير موجود.", error: "prepared report content missing" };
+    }
 
     try {
       const [row] = await db
