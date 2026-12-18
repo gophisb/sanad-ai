@@ -153,6 +153,7 @@ export const webSearch: ToolSpec = {
   risk: "external",
   section: "internet",
   inputs: ["query", "limit"],
+  retrySafety: "safe_retry",
   async run(input, ctx) {
     const query = asString(input.query).trim();
     if (query.length === 0) {
