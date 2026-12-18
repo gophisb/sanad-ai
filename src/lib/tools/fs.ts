@@ -99,6 +99,19 @@ export const fileWrite: ToolSpec = {
   risk: "sensitive",
   section: "file_write",
   inputs: ["path", "content"],
+  prepareInput(input, ctx) {
+    let content = asString(input.content);
+    if (content.trim().length === 0) {
+      const report = [...ctx.previous].reverse().find(
+        (item) => typeof item.data?.markdown === "string" && item.data.markdown.trim().length > 0,
+      );
+      content = asString(report?.data?.markdown);
+    }
+    if (content.trim().length === 0) {
+      return { ok: false, error: "لا يوجد محتوى محدد أو تقرير سابق صالح للكتابة." };
+    }
+    return { ok: true, input: { ...input, content } };
+  },
   async run(input, ctx) {
     const rel = asString(input.path);
     if (!ctx.policy.file_write.enabled) {
@@ -109,13 +122,9 @@ export const fileWrite: ToolSpec = {
       return { ok: false, summary: `تم رفض الكتابة في \`${rel}\`.`, error: scoped.reason };
     }
 
-    let content = asString(input.content);
+    const content = asString(input.content);
     if (content.trim().length === 0) {
-      const report = [...ctx.previous].reverse().find((item) => item.data?.markdown);
-      content = asString(report?.data?.markdown);
-    }
-    if (content.trim().length === 0) {
-      return { ok: false, summary: "لا يوجد محتوى للكتابة.", error: "empty content" };
+      return { ok: false, summary: "لا يوجد محتوى للكتابة.", error: "prepared content missing" };
     }
     if (Buffer.byteLength(content, "utf8") > ctx.policy.file_write.max_bytes) {
       return { ok: false, summary: "المحتوى يتجاوز الحد الأقصى المسموح.", error: "content too large" };
