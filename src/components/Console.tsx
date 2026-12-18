@@ -7,6 +7,8 @@ import VoiceInputButton from "@/components/VoiceInputButton";
 import type { SecurityPolicy } from "@/lib/types";
 import type { AuditJson, TaskDetailJson } from "@/lib/view";
 
+type ConversationMessage = { role: "user" | "assistant"; content: string; source?: "local" | "provider" };
+
 type Props = {
   provider: { label: string; model: string; configured: boolean };
   policy: SecurityPolicy;
@@ -32,6 +34,7 @@ export default function Console({
   const [command, setCommand] = useState("");
   const [useLlm, setUseLlm] = useState(false);
   const [task, setTask] = useState<TaskDetailJson | null>(initialTask);
+  const [conversation, setConversation] = useState<ConversationMessage[]>([]);
   const [events, setEvents] = useState<AuditJson[]>(initialEvents);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +54,8 @@ export default function Console({
       setError("اكتب طلباً واضحاً أولاً.");
       return;
     }
+    const submittedCommand = command;
+    const history = conversation.slice(-8).map(({ role, content }) => ({ role, content }));
     const approveCloudModelForThisTask = useLlm;
     setUseLlm(false); // consent is one-shot; never carry it into the next task
     setBusy(true);
@@ -59,18 +64,32 @@ export default function Console({
       const response = await fetch("/api/command", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ command, useLlm: approveCloudModelForThisTask }),
+        body: JSON.stringify({ command: submittedCommand, useLlm: approveCloudModelForThisTask, history }),
       });
       const data = (await response.json()) as {
         ok: boolean;
         error?: string;
+        kind?: "conversation" | "task";
+        reply?: string;
+        source?: "local" | "provider";
         task?: TaskDetailJson;
       };
-      if (!data.ok || !data.task) {
-        setError(data.error ?? "تعذّر إنشاء المهمة");
-      } else {
+      if (!data.ok) {
+        setError(data.error ?? "تعذّر معالجة الطلب");
+      } else if (data.kind === "conversation" && typeof data.reply === "string") {
+        setConversation((current) => {
+          const nextMessages: ConversationMessage[] = [
+            { role: "user", content: submittedCommand },
+            { role: "assistant", content: data.reply as string, source: data.source ?? "local" },
+          ];
+          return [...current, ...nextMessages].slice(-8);
+        });
+        setCommand("");
+      } else if (data.kind === "task" && data.task) {
         setTask(data.task);
         setCommand("");
+      } else {
+        setError("استجابة غير مكتملة من الخادم.");
       }
       await refreshEvents();
     } catch (requestError) {
@@ -99,8 +118,7 @@ export default function Console({
         <section className="rounded-3xl border border-white/10 bg-gradient-to-bl from-emerald-500/10 via-white/[0.03] to-cyan-500/10 p-5 shadow-2xl shadow-black/30">
           <h1 className="text-xl font-black text-slate-50">مركز القيادة</h1>
           <p className="mt-1 text-xs leading-relaxed text-slate-300">
-            اكتب طلبك بالعربية. سيحوّله المخطِّط إلى خطوات قابلة للفحص، ثم ينفّذها محرك المهام
-            خطوةً بخطوة عبر بوابة أمان مستقلة تطلب موافقتك قبل أي إجراء حساس.
+            اكتب سؤالاً أو طلباً بالعربية. الأسئلة العامة تسلك مسار محادثة منفصلاً دون إنشاء مهمة؛ أما الأعمال التنفيذية فتمر عبر المخطِّط ومحرك المهام وبوابة أمان مستقلة تطلب موافقتك قبل أي إجراء حساس.
           </p>
 
           <label htmlFor="command" className="mt-4 block text-[11px] font-semibold text-slate-400">
@@ -139,13 +157,13 @@ export default function Console({
                 className="mt-0.5 h-4 w-4 accent-emerald-500"
               />
               <span>
-                استخدم النموذج اللغوي الخارجي للتخطيط
+                اسمح باستخدام النموذج اللغوي الخارجي لهذا الطلب فقط
                 <span className="block text-slate-500">
                   {!provider.configured
-                    ? "لا يوجد مزوّد مهيأ — المخطِّط المحلي يعمل بالكامل دون إنترنت."
+                    ? "لا يوجد مزوّد مهيأ — المحادثة المحلية محدودة، ومخطِّط المهام المحلي يعمل دون إنترنت."
                     : !policy.cloud_model.enabled
                       ? "معطّل في السياسة الأمنية."
-                      : `المزوّد: ${provider.label} (${provider.model}) — سيُرسل نص الطلب وكتالوج الأدوات وأسماء ملفات مساحة العمل إلى المزوّد، دون محتوى الملفات. هذه موافقة لهذه المهمة فقط.`}
+                      : `المزوّد: ${provider.label} (${provider.model}) — في المحادثة يُرسل نصك وسياق المحادثة الظاهر فقط؛ وفي المهام يُرسل نص الطلب وكتالوج الأدوات وأسماء الملفات دون محتوى الملفات. لا إرسال دون تفعيل هذا الخيار لكل طلب.`}
                 </span>
               </span>
             </label>
@@ -155,7 +173,7 @@ export default function Console({
               disabled={busy}
               className="rounded-xl bg-gradient-to-l from-emerald-400 to-cyan-400 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:brightness-110 disabled:opacity-60"
             >
-              {busy ? "جارٍ التخطيط والتنفيذ…" : "أرسل الطلب"}
+              {busy ? "جارٍ إعداد الرد أو المهمة…" : "أرسل الطلب"}
             </button>
           </div>
 
@@ -165,6 +183,20 @@ export default function Console({
             </p>
           )}
         </section>
+
+        {conversation.length > 0 && (
+          <section className="rounded-3xl border border-white/10 bg-white/[0.03] p-4">
+            <h2 className="text-sm font-bold text-slate-100">المحادثة</h2>
+            <div className="mt-3 space-y-3">
+              {conversation.map((message, index) => (
+                <div key={index} className={message.role === "user" ? "mr-6 rounded-2xl bg-cyan-500/10 px-4 py-3" : "ml-3 rounded-2xl bg-black/30 px-4 py-3"}>
+                  <p className="mb-1 text-[10px] font-semibold text-slate-400">{message.role === "user" ? "أنت" : `سند · ${message.source === "provider" ? "النموذج الخارجي" : "الرد المحلي"}`}</p>
+                  <p className="whitespace-pre-wrap text-sm leading-7 text-slate-100">{message.content}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         {task ? (
           <TaskPanel task={task} onChange={handleTaskChange} />
