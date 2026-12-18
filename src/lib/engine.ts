@@ -777,32 +777,41 @@ export async function decideApproval(
       return { ok: false as const, error: `لا يمكن اعتماد مدخلات غير صالحة: ${validated.error}` };
     }
 
+    const destination = lockedStep.tool === "web.search" ? installedSearchConsentInfo() : null;
+    if (lockedStep.tool === "web.search" &&
+        (!destination ||
+          expectedExternal?.provider !== destination.name ||
+          expectedExternal?.host !== destination.host)) {
+      return { ok: false as const, error: "تغيّرت وجهة البحث؛ حدّث المهمة وراجع المزوّد والمضيف قبل الموافقة." };
+    }
+    const externalDestination = destination
+      ? { provider: destination.name, host: destination.host }
+      : undefined;
+
     const actionApproval = createActionApprovalScope({
       taskId,
       stepId,
       tool: lockedStep.tool,
       input: validated.input,
       policyVersion: currentPolicy.version,
+      ...(externalDestination ? { externalDestination } : {}),
     }, approvalTimestamp);
     if (!actionApproval) {
       return { ok: false as const, error: "تعذّر إنشاء بصمة موافقة آمنة لهذا الفعل." };
     }
     if (!expectedActionDigest || expectedActionDigest !== actionApproval.actionDigest) {
-      return { ok: false as const, error: "تغيّرت تفاصيل الفعل منذ عرضها؛ حدّث المهمة وراجع المدخلات الجديدة قبل الموافقة." };
+      return { ok: false as const, error: "تغيّرت تفاصيل الفعل أو وجهته منذ عرضها؛ حدّث المهمة وراجع التفاصيل الجديدة قبل الموافقة." };
     }
 
     let externalApproval: { provider: string; host: string; requestDigest: string; approvedAt: string } | undefined;
     if (lockedStep.tool === "web.search") {
-      const destination = installedSearchConsentInfo();
       const input = validated.input;
       const requestDigest = searchRequestDigest(
         asString(input.query).trim(),
         Math.min(Math.max(asNumber(input.limit, 5), 1), 10),
       );
-      if (!destination || !requestDigest ||
-          expectedExternal?.provider !== destination.name ||
-          expectedExternal?.host !== destination.host) {
-        return { ok: false as const, error: "تغيّرت وجهة البحث؛ حدّث المهمة وراجع المزوّد والمضيف قبل الموافقة." };
+      if (!destination || !requestDigest) {
+        return { ok: false as const, error: "تعذّر التحقق من وجهة البحث أو بيانات الطلب." };
       }
       externalApproval = createSearchApprovalScope(
         { provider: destination.name, host: destination.host },
