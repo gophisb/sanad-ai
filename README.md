@@ -18,7 +18,7 @@
 - **مزوّد نموذج قابل للتبديل** (OpenAI / OpenRouter / Groq / Anthropic / Gemini) يُستخدم
   فقط عند تفعيل السياسة + اختيارك الصريح + وجود مفتاح. النموذج **يخطّط فقط**.
 - **بوابة أمان مستقلة** بثلاثة قرارات: `allow` / `require_approval` / `deny`.
-- **محرك مهام دائم**: حالات، خطوات، موافقات، إيقاف مؤقت، استئناف، إلغاء، إعادة محاولة.
+- **محرك مهام دائم**: حالات، خطوات، موافقات، إيقاف مؤقت، استئناف، إلغاء، وإعادة محاولة مع مصالحة آثار الكتابة المحلية قبل إعادة التنفيذ.
 - **13 أداة** مسجّلة عبر عقود واضحة (منها في 1.2: بحث داخل الملفات، مقارنة البيانات حسب فئة، سجل المهام): قراءة/كتابة ملفات مقيّدة النطاق، تحليل CSV/JSON،
   قراءة بريد محلي، بحث إنترنت بإذن، إنشاء تقارير، ذاكرة، تدقيق هندسي للمشروع.
 - **ذاكرة طويلة الأمد** تحت سيطرة المالك (إضافة/تثبيت/حذف) + استرجاع.
@@ -33,7 +33,7 @@ npm install
 # DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/app_db
 npx drizzle-kit push     # إنشاء الجداول
 npm run dev              # http://localhost:3000
-npx vitest run           # 176 اختباراً آلياً (قاعدة commander_test معزولة)
+npx vitest run           # 183 اختباراً آلياً (قاعدة commander_test معزولة)
 ```
 
 **أول فتح:** أنشئ رمز إعداد عشوائياً بالأمر `openssl rand -base64 32` وضعه في `COMMANDER_SETUP_TOKEN` داخل `.env`، ثم افتح `/login` وأدخل الرمز وأنشئ عبارة مرور المالك (10 أحرف على الأقل). لا وصول للمهام أو
@@ -76,10 +76,11 @@ npm run build && npm run start
 | `src/lib/engine.ts` | دورة حياة المهمة والموافقات والاستئناف |
 | `src/lib/tool-input-contracts.ts` | التحقق التنفيذي من مدخلات كل أداة |
 | `src/lib/action-approval-scope.ts` | ربط موافقة المالك بالفعل المعروض وإصدار السياسة والصلاحية |
+| `src/lib/execution-idempotency.ts` | هوية ثابتة للخطوة وبصمة مدخلاتها عبر المحاولات |
 | `src/lib/tools/*` | الأدوات وعقودها |
 | `src/db/schema.ts` | `settings`, `audit_events`, `tasks`, `task_steps`, `memories`, `documents` |
 
-التفاصيل الكاملة في [`docs/COMMANDER_MASTER_ARCHITECTURE.md`](docs/COMMANDER_MASTER_ARCHITECTURE.md)
+تفاصيل استعادة آثار الكتابة وحدودها في [`docs/SIDE_EFFECT_IDEMPOTENCY_AND_RECOVERY.md`](docs/SIDE_EFFECT_IDEMPOTENCY_AND_RECOVERY.md).\n\nالتفاصيل الكاملة في [`docs/COMMANDER_MASTER_ARCHITECTURE.md`](docs/COMMANDER_MASTER_ARCHITECTURE.md)
 و[`docs/SECURITY_MODEL.md`](docs/SECURITY_MODEL.md).
 
 ## 5. تجربة سريعة
