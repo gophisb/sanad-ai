@@ -55,6 +55,8 @@ export type ToolContext = {
   taskId: number;
   taskTitle: string;
   command: string;
+  /** Stable task creation time, used when preparing deterministic documents. */
+  taskCreatedAt?: Date;
   previous: StepSummary[];
   policy: SecurityPolicy;
   /** Stable identity for this task step; unchanged across retries. */
