@@ -77,11 +77,13 @@ export default function Console({
       if (!data.ok) {
         setError(data.error ?? "تعذّر معالجة الطلب");
       } else if (data.kind === "conversation" && typeof data.reply === "string") {
-        setConversation((current) => [
-          ...current,
-          { role: "user", content: submittedCommand },
-          { role: "assistant", content: data.reply as string, source: data.source ?? "local" },
-        ].slice(-8));
+        setConversation((current) => {
+          const nextMessages: ConversationMessage[] = [
+            { role: "user", content: submittedCommand },
+            { role: "assistant", content: data.reply as string, source: data.source ?? "local" },
+          ];
+          return [...current, ...nextMessages].slice(-8);
+        });
         setCommand("");
       } else if (data.kind === "task" && data.task) {
         setTask(data.task);
