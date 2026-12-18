@@ -33,6 +33,7 @@ const SECTION_LABELS: Record<PolicySectionName, string> = {
   data_analysis: "تحليل بيانات",
   report_write: "إنشاء تقارير",
   memory_write: "كتابة الذاكرة",
+  memory_read: "استرجاع الذاكرة",
   internet: "الإنترنت",
   command_exec: "تنفيذ أوامر",
 };
@@ -106,9 +107,12 @@ export function evaluateGate(
     };
   }
 
-  const needApproval = full.filter(
-    (name) => readSection(policy, name)?.approval_required !== false,
-  );
+  // External operations and persistent-memory writes always require owner approval.
+  // These invariants cannot be weakened by a false/misconfigured policy toggle.
+  const mandatoryApproval = subject.risk === "external" || full.includes("memory_write");
+  const needApproval = mandatoryApproval
+    ? full
+    : full.filter((name) => readSection(policy, name)?.approval_required !== false);
   if (needApproval.length > 0) {
     return {
       ...base,

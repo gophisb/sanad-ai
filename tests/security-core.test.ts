@@ -2,12 +2,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { desc, eq, sql } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/db";
 import { auditEvents, settings } from "@/db/schema";
 import { logEvent } from "@/lib/audit";
 import { auditGuardActive } from "@/lib/dbguard";
 import { evaluateGate, type GateSubject } from "@/lib/gate";
+import { externalFetch, externalRequestDigest } from "@/lib/egress";
+import { digestConsentContext, issueExternalConsent } from "@/lib/external-consent";
 import {
   PROJECT_ROOT,
   PROJECT_ROOT_SOURCE,
@@ -48,6 +50,31 @@ describe("gate — single decision point (G1)", () => {
     expect(evaluateGate(subject({ section: "local_read" }), {}, defaultPolicy()).decision).toBe(
       "require_approval",
     );
+  });
+
+  it("external tools always require owner approval even if the internet approval flag is disabled", () => {
+    const policy = defaultPolicy();
+    policy.internet.enabled = true;
+    policy.internet.approval_required = false;
+    expect(evaluateGate(subject({ section: "internet", risk: "external" }), {}, policy).decision).toBe("require_approval");
+  });
+
+  it("persistent memory writes always require owner approval even if the policy toggle is false", () => {
+    const policy = defaultPolicy();
+    policy.memory_write.enabled = true;
+    policy.memory_write.approval_required = false;
+    expect(evaluateGate(subject({ section: "memory_write", risk: "sensitive" }), {}, policy).decision).toBe("require_approval");
+    policy.memory_write.enabled = false;
+    expect(evaluateGate(subject({ section: "memory_write", risk: "sensitive" }), {}, policy).decision).toBe("deny");
+  });
+
+  it("memory reads use an independent owner-controlled policy section", () => {
+    const policy = defaultPolicy();
+    expect(evaluateGate(subject({ section: "memory_read", risk: "sensitive" }), {}, policy).decision).toBe("require_approval");
+    policy.memory_read.approval_required = false;
+    expect(evaluateGate(subject({ section: "memory_read", risk: "sensitive" }), {}, policy).decision).toBe("allow");
+    policy.memory_read.enabled = false;
+    expect(evaluateGate(subject({ section: "memory_read", risk: "sensitive" }), {}, policy).decision).toBe("deny");
   });
 
   it("enabled without approval → allow", () => {
@@ -107,6 +134,228 @@ describe("gate — single decision point (G1)", () => {
   });
 });
 
+describe("outbound request fingerprint", () => {
+  it("changes when URL, method, header names, or body changes", () => {
+    const scope = { purpose: "cloud_model" as const, provider: "openai", model: "gpt-4o-mini" };
+    const url = "https://api.openai.com/v1/chat/completions";
+    const base: RequestInit = {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer secret-a" },
+      body: '{"prompt":"approved"}',
+    };
+    const digest = externalRequestDigest(url, base, scope);
+    expect(externalRequestDigest(url, { ...base, body: '{"prompt":"changed"}' }, scope)).not.toBe(digest);
+    expect(externalRequestDigest(url, { ...base, method: "PUT" }, scope)).not.toBe(digest);
+    expect(externalRequestDigest("https://api.groq.com/openai/v1/chat/completions", base, scope)).not.toBe(digest);
+    expect(externalRequestDigest(url, { ...base, headers: { "content-type": "application/json", "x-extra": "x" } }, scope)).not.toBe(digest);
+    // Secret rotation does not disclose or fingerprint the secret value itself.
+    expect(externalRequestDigest(url, { ...base, headers: { "content-type": "application/json", authorization: "Bearer secret-b" } }, scope)).toBe(digest);
+  });
+});
+
+describe("outbound gateway — fail closed", () => {
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    vi.restoreAllMocks();
+  });
+
+  it("refuses an external request without a server-issued consent token", async () => {
+    await updatePolicy({
+      internet: { enabled: true, approval_required: true },
+      cloud_model: { enabled: true, approval_required: true, provider: "openai" },
+    });
+    const url = "https://api.openai.com/v1/chat/completions";
+    const init: RequestInit = { method: "POST" };
+    await expect(
+      externalFetch(url, init, {
+        purpose: "cloud_model",
+        provider: "openai",
+        consentToken: "",
+        requestDigest: externalRequestDigest(url, init, { purpose: "cloud_model", provider: "openai" }),
+      }),
+    ).rejects.toThrow("موافقة اتصال خارجية");
+  });
+
+  it("refuses all external requests while internet policy is disabled", async () => {
+    await updatePolicy({
+      internet: { enabled: false, approval_required: true },
+      cloud_model: { enabled: false, approval_required: true, provider: "openai" },
+    });
+    await expect(
+      externalFetch("https://api.openai.com/v1/chat/completions", {}, {
+        purpose: "cloud_model",
+        provider: "openai",
+        consentToken: "not-a-real-token",
+        requestDigest: digestConsentContext("test command"),
+      }),
+    ).rejects.toThrow("الإنترنت معطّل");
+  });
+
+  it("rejects a provider key being sent to another provider's otherwise-allowed host", async () => {
+    await updatePolicy({
+      internet: { enabled: true, approval_required: true },
+      cloud_model: { enabled: true, approval_required: true, provider: "openai" },
+    });
+    const url = "https://api.groq.com/openai/v1/chat/completions";
+    const init: RequestInit = {
+      method: "POST",
+      headers: { authorization: "Bearer test-key" },
+      body: "{}",
+    };
+    const requestDigest = externalRequestDigest(url, init, {
+      purpose: "cloud_model",
+      provider: "openai",
+      model: "gpt-4o-mini",
+    });
+    const consentToken = await issueExternalConsent({
+      purpose: "cloud_model",
+      provider: "openai",
+      model: "gpt-4o-mini",
+      host: "api.groq.com",
+      requestDigest,
+    });
+    globalThis.fetch = vi.fn();
+    await expect(externalFetch(url, init, {
+      purpose: "cloud_model",
+      provider: "openai",
+      model: "gpt-4o-mini",
+      consentToken,
+      requestDigest,
+    })).rejects.toThrow("مضيف أو مسار أو طريقة الطلب لا تطابق واجهة المزوّد المعتمدة");
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it("rejects a non-API path even when the provider host is valid", async () => {
+    await updatePolicy({
+      internet: { enabled: true, approval_required: true },
+      cloud_model: { enabled: true, approval_required: true, provider: "openai" },
+    });
+    const url = "https://api.openai.com/v1/keys";
+    const init: RequestInit = { method: "POST", headers: { authorization: "Bearer test-key" }, body: "{}" };
+    const requestDigest = externalRequestDigest(url, init, {
+      purpose: "cloud_model",
+      provider: "openai",
+      model: "gpt-4o-mini",
+    });
+    const consentToken = await issueExternalConsent({
+      purpose: "cloud_model",
+      provider: "openai",
+      model: "gpt-4o-mini",
+      host: "api.openai.com",
+      requestDigest,
+    });
+    globalThis.fetch = vi.fn();
+    await expect(externalFetch(url, init, {
+      purpose: "cloud_model",
+      provider: "openai",
+      model: "gpt-4o-mini",
+      consentToken,
+      requestDigest,
+    })).rejects.toThrow("مضيف أو مسار أو طريقة الطلب لا تطابق واجهة المزوّد المعتمدة");
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it("consumes a matching consent token once and rejects replay", async () => {
+    await updatePolicy({
+      internet: { enabled: true, approval_required: true },
+      cloud_model: { enabled: true, approval_required: true, provider: "openai" },
+    });
+    const url = "https://api.openai.com/v1/chat/completions";
+    const init: RequestInit = { method: "POST", headers: { "content-type": "application/json" }, body: "{}" };
+    const requestDigest = externalRequestDigest(url, init, { purpose: "cloud_model", provider: "openai", model: "gpt-4o-mini" });
+    const consentToken = await issueExternalConsent({
+      purpose: "cloud_model",
+      provider: "openai",
+      model: "gpt-4o-mini",
+      host: "api.openai.com",
+      requestDigest,
+    });
+    globalThis.fetch = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+    const options = {
+      purpose: "cloud_model" as const,
+      provider: "openai",
+      model: "gpt-4o-mini",
+      consentToken,
+      requestDigest,
+    };
+    const first = await externalFetch(url, init, options);
+    expect(first.status).toBe(200);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    await expect(
+      externalFetch(url, init, options),
+    ).rejects.toThrow("استُخدمت سابقاً");
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects consent bound to another destination or request digest", async () => {
+    await updatePolicy({
+      internet: { enabled: true, approval_required: true },
+      cloud_model: { enabled: true, approval_required: true, provider: "openai" },
+    });
+    const url = "https://api.openai.com/v1/chat/completions";
+    const approvedInit: RequestInit = { method: "POST", body: '{"approved":true}' };
+    const requestDigest = externalRequestDigest(url, approvedInit, { purpose: "cloud_model", provider: "openai", model: "gpt-4o-mini" });
+    const consentToken = await issueExternalConsent({
+      purpose: "cloud_model",
+      provider: "openai",
+      model: "gpt-4o-mini",
+      host: "api.openai.com",
+      requestDigest,
+    });
+    await expect(
+      externalFetch(url, { method: "POST", body: '{"approved":false}' }, {
+        purpose: "cloud_model",
+        provider: "openai",
+        model: "gpt-4o-mini",
+        consentToken,
+        requestDigest,
+      }),
+    ).rejects.toThrow("بصمة الطلب الفعلي لا تطابق الموافقة");
+  });
+
+  it("enforces the gateway timeout even when the caller supplies its own signal", async () => {
+    await updatePolicy({
+      internet: { enabled: true, approval_required: true },
+      cloud_model: { enabled: true, approval_required: true, provider: "openai" },
+    });
+    const url = "https://api.openai.com/v1/chat/completions";
+    const init: RequestInit = { method: "POST", body: "{}" };
+    const requestDigest = externalRequestDigest(url, init, {
+      purpose: "cloud_model",
+      provider: "openai",
+      model: "gpt-4o-mini",
+    });
+    const consentToken = await issueExternalConsent({
+      purpose: "cloud_model",
+      provider: "openai",
+      model: "gpt-4o-mini",
+      host: "api.openai.com",
+      requestDigest,
+    });
+    const caller = new AbortController();
+    globalThis.fetch = vi.fn((_input, requestInit) => new Promise<Response>((_resolve, reject) => {
+      const signal = requestInit?.signal as AbortSignal;
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      if (signal.aborted) reject(signal.reason);
+    }));
+
+    await expect(externalFetch(url, { ...init, signal: caller.signal }, {
+      purpose: "cloud_model",
+      provider: "openai",
+      model: "gpt-4o-mini",
+      consentToken,
+      requestDigest,
+      timeoutMs: 15,
+    })).rejects.toThrow();
+    expect(caller.signal.aborted).toBe(false);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+    const effectiveSignal = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls[0][1].signal as AbortSignal;
+    expect(effectiveSignal.aborted).toBe(true);
+  });
+});
+
 describe("policy — owner-controlled, coerced, versioned", () => {
   beforeEach(async () => {
     await db.delete(settings).where(eq(settings.key, POLICY_KEY));
@@ -115,8 +364,11 @@ describe("policy — owner-controlled, coerced, versioned", () => {
   it("defaults deny external and execution capabilities", async () => {
     const policy = await getPolicy();
     expect(policy.internet.enabled).toBe(false);
+    expect(policy.memory_write.approval_required).toBe(true);
+    expect(policy.cloud_model.enabled).toBe(false);
     expect(policy.command_exec.enabled).toBe(false);
     expect(policy.cloud_model.approval_required).toBe(true);
+    expect(policy.memory_write.approval_required).toBe(true);
     expect(policy.background_exec.enabled).toBe(false);
     expect(policy.local_read.approval_required).toBe(true);
     expect(policy.project_inspect).toMatchObject({ enabled: true, approval_required: true });
@@ -133,6 +385,7 @@ describe("policy — owner-controlled, coerced, versioned", () => {
     const policy = coercePolicy({
       owner_authority: "model",
       internet: { enabled: "yes" },
+      memory_write: { enabled: true, approval_required: false },
       local_read: { max_bytes: -5 },
     });
     expect(policy.owner_authority).toBe("exclusive");

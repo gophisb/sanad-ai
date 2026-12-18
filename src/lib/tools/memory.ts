@@ -1,6 +1,8 @@
+import crypto from "node:crypto";
 import { db } from "@/db";
 import { memories } from "@/db/schema";
-import { desc, ilike, or } from "drizzle-orm";
+import { desc, eq, ilike, or } from "drizzle-orm";
+import { logEvent, logEventStrict } from "@/lib/audit";
 import { asNumber, asString, asStringArray, type ToolSpec } from "@/lib/types";
 
 const KINDS = new Set(["fact", "preference", "project", "note"]);
@@ -9,7 +11,7 @@ export const memorySave: ToolSpec = {
   name: "memory.save",
   title: "حفظ في الذاكرة",
   description: "يحفظ معلومة يوافق عليها المالك في الذاكرة طويلة الأمد مع تصنيف ووسوم.",
-  risk: "safe",
+  risk: "sensitive",
   section: "memory_write",
   inputs: ["content", "kind", "tags"],
   async run(input, ctx) {
@@ -25,14 +27,29 @@ export const memorySave: ToolSpec = {
     const tags = asStringArray(input.tags).slice(0, 8);
 
     try {
+      await logEventStrict("MEMORY_SAVE_REQUESTED", {
+        actor: "owner",
+        severity: "notice",
+        detail: { source: "agent_tool", taskId: ctx.taskId, kind, tags, contentLength: Math.min(content.length, 4000) },
+      });
       const [row] = await db
         .insert(memories)
         .values({ kind, content: content.slice(0, 4000), tags, sourceTaskId: ctx.taskId })
         .returning({ id: memories.id });
+      await logEvent("MEMORY_SAVED_BY_AGENT", {
+        actor: "owner",
+        severity: "notice",
+        detail: { id: row?.id ?? null, sourceTaskId: ctx.taskId, kind, tags },
+      });
       return {
         ok: true,
         summary: `تم حفظ المعلومة في الذاكرة (#${row?.id ?? "?"}).`,
-        data: { memoryId: row?.id ?? null, kind, tags },
+        data: {
+          memoryId: row?.id ?? null,
+          kind,
+          tags,
+          contentHash: crypto.createHash("sha256").update(content.slice(0, 4000), "utf8").digest("hex"),
+        },
       };
     } catch (error) {
       return {
@@ -42,16 +59,37 @@ export const memorySave: ToolSpec = {
       };
     }
   },
+  requiresVerification: true,
+  async verify(_input, ctx, result) {
+    const data = result.data ?? {};
+    const memoryId = asNumber(data.memoryId, 0);
+    const expectedHash = asString(data.contentHash);
+    if (memoryId <= 0 || !expectedHash) {
+      return { ok: false, summary: "نتيجة الحفظ لا تحتوي معرف الذاكرة وبصمة المحتوى." };
+    }
+    const [row] = await db.select().from(memories).where(eq(memories.id, memoryId)).limit(1);
+    if (!row) return { ok: false, summary: "عنصر الذاكرة غير موجود بعد عملية الحفظ." };
+    const actualHash = crypto.createHash("sha256").update(row.content, "utf8").digest("hex");
+    const valid = row.sourceTaskId === ctx.taskId && actualHash === expectedHash;
+    return {
+      ok: valid,
+      summary: valid ? "تم التحقق من وجود عنصر الذاكرة ومصدره وبصمة محتواه." : "عنصر الذاكرة أو مصدره لا يطابق نتيجة الحفظ.",
+      evidence: { memoryId, sourceTaskId: row.sourceTaskId, expectedHash, actualHash },
+    };
+  },
 };
 
 export const memoryRecall: ToolSpec = {
   name: "memory.recall",
   title: "استرجاع من الذاكرة",
-  description: "يبحث في الذاكرة طويلة الأمد ويعرض المطاقات الأكثر صلة.",
-  risk: "safe",
-  section: "none",
+  description: "يسترجع عناصر الذاكرة طويلة الأمد وفق سياسة قراءة مستقلة وموافقة المالك عند الحاجة.",
+  risk: "sensitive",
+  section: "memory_read",
   inputs: ["query", "limit"],
-  async run(input) {
+  async run(input, ctx) {
+    if (!ctx.policy.memory_read.enabled) {
+      return { ok: false, summary: "استرجاع الذاكرة معطّل في السياسة.", error: "memory_read disabled" };
+    }
     const query = asString(input.query).trim();
     const limit = Math.min(Math.max(asNumber(input.limit, 8), 1), 25);
     try {

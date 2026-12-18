@@ -1,6 +1,8 @@
 import { asRecord, asString, type Plan, type PlannedStep } from "@/lib/types";
 import { TOOLS, catalogForPrompt } from "@/lib/tools";
 import { listWorkspaceFiles } from "@/lib/paths";
+import { externalFetch, externalRequestDigest } from "@/lib/egress";
+
 
 export type ProviderName = "openai" | "openrouter" | "groq" | "anthropic" | "gemini" | "none";
 
@@ -9,6 +11,10 @@ export type ProviderInfo = {
   label: string;
   model: string;
   configured: boolean;
+  destinationHost?: string | null;
+  destinationPath?: string | null;
+  requestMethod?: string;
+  authHeaderName?: string | null;
 };
 
 type ProviderRuntime = ProviderInfo & { key: string; baseUrl: string };
@@ -59,6 +65,13 @@ function candidates(): ProviderRuntime[] {
   return base.map((provider) => ({ ...provider, configured: provider.key.trim().length > 0 }));
 }
 
+function providerAuthHeader(name: ProviderName): string | null {
+  if (name === "anthropic") return "x-api-key";
+  if (name === "gemini") return "x-goog-api-key";
+  if (name === "openai" || name === "openrouter" || name === "groq") return "authorization";
+  return null;
+}
+
 /** Resolve the active provider without ever exposing the key. */
 export function resolveProvider(preferred = "auto"): ProviderRuntime | null {
   const list = candidates();
@@ -73,13 +86,38 @@ export function providerInfo(preferred = "auto"): ProviderInfo {
   const list = candidates();
   const active = resolveProvider(preferred);
   if (active) {
-    return { name: active.name, label: active.label, model: active.model, configured: true };
+    let destinationHost: string | null = null;
+    let destinationPath: string | null = null;
+    try {
+      const suffix = active.name === "anthropic"
+        ? "/messages"
+        : active.name === "gemini"
+          ? `/models/${active.model}:generateContent`
+          : "/chat/completions";
+      const endpoint = new URL(`${active.baseUrl}${suffix}`);
+      destinationHost = endpoint.host;
+      destinationPath = endpoint.pathname;
+    } catch {
+      destinationHost = "invalid URL";
+      destinationPath = null;
+    }
+    return {
+      name: active.name,
+      label: active.label,
+      model: active.model,
+      configured: true,
+      destinationHost,
+      destinationPath,
+      requestMethod: "POST",
+      authHeaderName: providerAuthHeader(active.name),
+    };
   }
   return {
     name: "none",
     label: "غير مهيأ",
     model: list[0].model,
     configured: false,
+    destinationHost: null,
   };
 }
 
@@ -107,11 +145,22 @@ function userPrompt(command: string): string {
   ].join("\n");
 }
 
-async function callProvider(provider: ProviderRuntime, system: string, user: string): Promise<string> {
-  const signal = AbortSignal.timeout(30_000);
+type PreparedProviderRequest = {
+  url: string;
+  init: RequestInit;
+  requestDigest: string;
+};
 
+function prepareProviderRequest(
+  provider: ProviderRuntime,
+  system: string,
+  user: string,
+): PreparedProviderRequest {
+  let url: string;
+  let init: RequestInit;
   if (provider.name === "anthropic") {
-    const response = await fetch(`${provider.baseUrl}/messages`, {
+    url = `${provider.baseUrl}/messages`;
+    init = {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -124,16 +173,10 @@ async function callProvider(provider: ProviderRuntime, system: string, user: str
         system,
         messages: [{ role: "user", content: user }],
       }),
-      signal,
-    });
-    if (!response.ok) throw new Error(`Anthropic HTTP ${response.status}`);
-    const data = (await response.json()) as { content?: { text?: string }[] };
-    return (data.content ?? []).map((part) => part.text ?? "").join("\n");
-  }
-
-  if (provider.name === "gemini") {
-    const url = `${provider.baseUrl}/models/${provider.model}:generateContent`;
-    const response = await fetch(url, {
+    };
+  } else if (provider.name === "gemini") {
+    url = `${provider.baseUrl}/models/${provider.model}:generateContent`;
+    init = {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": provider.key },
       body: JSON.stringify({
@@ -141,36 +184,84 @@ async function callProvider(provider: ProviderRuntime, system: string, user: str
         contents: [{ role: "user", parts: [{ text: user }] }],
         generationConfig: { temperature: 0.2, responseMimeType: "application/json" },
       }),
-      signal,
-    });
-    if (!response.ok) throw new Error(`Gemini HTTP ${response.status}`);
-    const data = (await response.json()) as {
-      candidates?: { content?: { parts?: { text?: string }[] } }[];
     };
-    return (data.candidates?.[0]?.content?.parts ?? []).map((part) => part.text ?? "").join("\n");
+  } else {
+    url = `${provider.baseUrl}/chat/completions`;
+    init = {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${provider.key}`,
+      },
+      body: JSON.stringify({
+        model: provider.model,
+        temperature: 0.2,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: user },
+        ],
+      }),
+    };
   }
-
-  const response = await fetch(`${provider.baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${provider.key}`,
-    },
-    body: JSON.stringify({
+  return {
+    url,
+    init,
+    requestDigest: externalRequestDigest(url, init, {
+      purpose: "cloud_model",
+      provider: provider.name,
       model: provider.model,
-      temperature: 0.2,
-      response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: user },
-      ],
     }),
-    signal,
+  };
+}
+
+/** Public, non-secret consent details for the exact payload that will be sent. */
+export function cloudModelRequestInfo(command: string, provider: ProviderRuntime) {
+  const prepared = prepareProviderRequest(provider, SYSTEM_PROMPT, userPrompt(command));
+  const host = new URL(prepared.url).host;
+  const body = typeof prepared.init.body === "string" ? prepared.init.body : "";
+  return {
+    provider: provider.name,
+    model: provider.model,
+    host,
+    requestDigest: prepared.requestDigest,
+    requestBytes: new TextEncoder().encode(body).byteLength,
+    includesOwnerCommand: true,
+    includesSystemPlanningInstructions: true,
+    includesToolCatalog: true,
+    includesWorkspaceFileNames: true,
+    includesFileContents: false,
+    method: prepared.init.method ?? "GET",
+    path: new URL(prepared.url).pathname,
+    authHeaderName: providerAuthHeader(provider.name),
+  };
+}
+
+async function callProvider(
+  provider: ProviderRuntime,
+  prepared: PreparedProviderRequest,
+  consentToken: string,
+): Promise<string> {
+  const response = await externalFetch(prepared.url, prepared.init, {
+    purpose: "cloud_model",
+    provider: provider.name,
+    model: provider.model,
+    consentToken,
+    requestDigest: prepared.requestDigest,
+    timeoutMs: 30_000,
   });
   if (!response.ok) throw new Error(`${provider.label} HTTP ${response.status}`);
   const data = (await response.json()) as {
     choices?: { message?: { content?: string } }[];
+    content?: { text?: string }[];
+    candidates?: { content?: { parts?: { text?: string }[] } }[];
   };
+  if (provider.name === "anthropic") {
+    return (data.content ?? []).map((part) => part.text ?? "").join("\\n");
+  }
+  if (provider.name === "gemini") {
+    return (data.candidates?.[0]?.content?.parts ?? []).map((part) => part.text ?? "").join("\\n");
+  }
   return data.choices?.[0]?.message?.content ?? "";
 }
 
@@ -218,8 +309,14 @@ export function validatePlan(raw: unknown, plannerLabel: string, fallbackTitle: 
 export async function planWithProvider(
   provider: ProviderRuntime,
   command: string,
+  consentToken: string,
+  requestDigest: string,
 ): Promise<Plan | null> {
-  const text = await callProvider(provider, SYSTEM_PROMPT, userPrompt(command));
+  const prepared = prepareProviderRequest(provider, SYSTEM_PROMPT, userPrompt(command));
+  if (prepared.requestDigest !== requestDigest) {
+    throw new Error("تغيّرت بيانات التخطيط أو ملفات مساحة العمل منذ عرض الموافقة؛ أُوقف الإرسال.");
+  }
+  const text = await callProvider(provider, prepared, consentToken);
   const parsed = extractJson(text);
   return validatePlan(parsed, provider.name, command.slice(0, 60));
 }

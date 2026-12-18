@@ -10,6 +10,7 @@ export type PolicySectionName =
   | "data_analysis"
   | "report_write"
   | "memory_write"
+  | "memory_read"
   | "internet"
   | "command_exec";
 
@@ -29,6 +30,7 @@ export type SecurityPolicy = {
   data_analysis: PolicySection;
   report_write: PolicySection;
   memory_write: PolicySection;
+  memory_read: PolicySection;
   internet: PolicySection;
   command_exec: PolicySection;
   background_exec: { enabled: boolean };
@@ -55,6 +57,7 @@ export type ToolContext = {
   command: string;
   previous: StepSummary[];
   policy: SecurityPolicy;
+  externalConsentToken?: string;
 };
 
 export type ToolResult = {
@@ -62,6 +65,12 @@ export type ToolResult = {
   summary: string;
   data?: Record<string, unknown>;
   error?: string;
+};
+
+export type ToolVerification = {
+  ok: boolean;
+  summary: string;
+  evidence?: Record<string, unknown>;
 };
 
 export type ToolSpec = {
@@ -76,6 +85,9 @@ export type ToolSpec = {
   /** Sections that only need to be enabled (their approval rule does not apply). */
   requiresEnabled?: PolicySectionName[];
   inputs: string[];
+  /** Set for durable side effects that must be read back before success is recorded. */
+  requiresVerification?: boolean;
+  verify?: (input: ToolInput, ctx: ToolContext, result: ToolResult) => Promise<ToolVerification>;
   run: (input: ToolInput, ctx: ToolContext) => Promise<ToolResult>;
 };
 

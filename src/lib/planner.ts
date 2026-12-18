@@ -1,7 +1,8 @@
 import { firstLine, mentions, normalizeArabic, slugify } from "@/lib/arabic";
 import { logEvent, logEventStrict } from "@/lib/audit";
-import { providerInfo, planWithProvider, resolveProvider } from "@/lib/llm";
+import { cloudModelRequestInfo, providerInfo, planWithProvider, resolveProvider } from "@/lib/llm";
 import { listWorkspaceFiles, type FileEntry } from "@/lib/paths";
+import { installedSearchDestination } from "@/lib/tools/web";
 import { getPolicy } from "@/lib/policy";
 import type { Plan, PlannedStep } from "@/lib/types";
 
@@ -307,9 +308,12 @@ export function buildLocalPlan(command: string): Plan {
 
   if (mentions(normalized, [...KEYWORDS.web])) {
     const query = extractQuery(command);
+    const destination = installedSearchDestination();
     steps.push({
       title: "بحث في الإنترنت",
-      description: "بحث خارجي يتطلب موافقة صريحة وتفعيل قسم الإنترنت في السياسة.",
+      description: destination
+        ? `ستُرسل عبارة البحث «${query || command}» إلى ${destination.label} (${destination.host})؛ لن يُرسل محتوى ملفات مساحة العمل.`
+        : "لا يوجد مزوّد بحث مهيأ؛ لن يحدث اتصال خارجي حتى تهيئة مزوّد وتفعيل الإنترنت.",
       tool: "web.search",
       input: { query: query.length > 0 ? query : command, limit: 5 },
     });
@@ -443,7 +447,7 @@ export function buildLocalPlan(command: string): Plan {
 
 export async function planTask(
   command: string,
-  options: { useLlm?: boolean } = {},
+  options: { useLlm?: boolean; externalConsentToken?: string } = {},
 ): Promise<{ plan: Plan; note?: string }> {
   const policy = await getPolicy();
 
@@ -458,9 +462,9 @@ export async function planTask(
       });
       return { plan: buildLocalPlan(command), note };
     }
-    if (!policy.cloud_model.enabled) {
+    if (!policy.internet.enabled || !policy.cloud_model.enabled) {
       const note =
-        "استخدام النموذج الخارجي معطّل في السياسة الأمنية. تم استخدام المخطط المحلي.";
+        "الاتصال الخارجي محظور: يجب تفعيل الإنترنت والنموذج الخارجي معاً. تم استخدام المخطط المحلي.";
       await logEvent("CLOUD_MODEL_BLOCKED_BY_POLICY", {
         actor: "security_gate",
         severity: "warning",
@@ -469,20 +473,27 @@ export async function planTask(
       return { plan: buildLocalPlan(command), note };
     }
     try {
-      // Persist an intent record before any data leaves the application.
+      const requestInfo = cloudModelRequestInfo(command.trim(), provider);
+      // Persist an intent record with the exact payload fingerprint before network I/O.
       await logEventStrict("CLOUD_MODEL_REQUESTED", {
         actor: "owner",
         severity: "notice",
         detail: {
           provider: provider.name,
           model: provider.model,
+          destinationHost: requestInfo.host,
+          requestDigest: requestInfo.requestDigest,
+          requestBytes: requestInfo.requestBytes,
           commandLength: command.length,
-          includesToolCatalog: true,
-          includesWorkspaceFileNames: true,
-          includesFileContents: false,
+          includesOwnerCommand: requestInfo.includesOwnerCommand,
+          includesSystemPlanningInstructions: requestInfo.includesSystemPlanningInstructions,
+          includesToolCatalog: requestInfo.includesToolCatalog,
+          includesWorkspaceFileNames: requestInfo.includesWorkspaceFileNames,
+          includesFileContents: requestInfo.includesFileContents,
         },
       });
-      const plan = await planWithProvider(provider, command);
+      if (!options.externalConsentToken) throw new Error("موافقة النموذج الخارجي غير موجودة.");
+      const plan = await planWithProvider(provider, command, options.externalConsentToken, requestInfo.requestDigest);
       if (!plan) throw new Error("plan rejected by validator");
       await logEvent("CLOUD_MODEL_PLAN_ACCEPTED", {
         severity: "notice",

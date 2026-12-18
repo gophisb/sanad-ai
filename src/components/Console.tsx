@@ -8,7 +8,16 @@ import type { SecurityPolicy } from "@/lib/types";
 import type { AuditJson, TaskDetailJson } from "@/lib/view";
 
 type Props = {
-  provider: { label: string; model: string; configured: boolean };
+  provider: {
+    name?: string;
+    label: string;
+    model: string;
+    configured: boolean;
+    destinationHost?: string | null;
+    destinationPath?: string | null;
+    requestMethod?: string;
+    authHeaderName?: string | null;
+  };
   policy: SecurityPolicy;
   initialTask: TaskDetailJson | null;
   initialEvents: AuditJson[];
@@ -31,6 +40,8 @@ export default function Console({
 }: Props) {
   const [command, setCommand] = useState("");
   const [useLlm, setUseLlm] = useState(false);
+  const [pendingExternalApproval, setPendingExternalApproval] = useState(false);
+  const [pendingExternalCommand, setPendingExternalCommand] = useState<string | null>(null);
   const [task, setTask] = useState<TaskDetailJson | null>(initialTask);
   const [events, setEvents] = useState<AuditJson[]>(initialEvents);
   const [busy, setBusy] = useState(false);
@@ -46,12 +57,25 @@ export default function Console({
     }
   }, []);
 
-  async function submit() {
+  async function submit(confirmedExternal = false) {
     if (command.trim().length < 3) {
       setError("اكتب طلباً واضحاً أولاً.");
       return;
     }
-    const approveCloudModelForThisTask = useLlm;
+    if (useLlm && !confirmedExternal) {
+      setPendingExternalCommand(command.trim());
+      setPendingExternalApproval(true);
+      return;
+    }
+    if (useLlm && confirmedExternal && pendingExternalCommand !== command.trim()) {
+      setPendingExternalApproval(false);
+      setPendingExternalCommand(null);
+      setError("تغيّر نص الطلب بعد عرض الموافقة. راجع تفاصيل الإرسال من جديد.");
+      return;
+    }
+    const approveCloudModelForThisTask = useLlm && confirmedExternal;
+    setPendingExternalApproval(false);
+    setPendingExternalCommand(null);
     setUseLlm(false); // consent is one-shot; never carry it into the next task
     setBusy(true);
     setError(null);
@@ -59,7 +83,7 @@ export default function Console({
       const response = await fetch("/api/command", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ command, useLlm: approveCloudModelForThisTask }),
+        body: JSON.stringify({ command, useLlm: approveCloudModelForThisTask, approvedProvider: provider.name, approvedModel: provider.model, approvedHost: provider.destinationHost, approvedPath: provider.destinationPath, approvedMethod: provider.requestMethod ?? "POST", approvedAuthHeaderName: provider.authHeaderName }),
       });
       const data = (await response.json()) as {
         ok: boolean;
@@ -134,8 +158,8 @@ export default function Console({
               <input
                 type="checkbox"
                 checked={useLlm}
-                onChange={(event) => setUseLlm(event.target.checked)}
-                disabled={!provider.configured || !policy.cloud_model.enabled}
+                onChange={(event) => { setUseLlm(event.target.checked); setPendingExternalApproval(false); setPendingExternalCommand(null); }}
+                disabled={!provider.configured || !policy.internet.enabled || !policy.cloud_model.enabled}
                 className="mt-0.5 h-4 w-4 accent-emerald-500"
               />
               <span>
@@ -143,21 +167,43 @@ export default function Console({
                 <span className="block text-slate-500">
                   {!provider.configured
                     ? "لا يوجد مزوّد مهيأ — المخطِّط المحلي يعمل بالكامل دون إنترنت."
-                    : !policy.cloud_model.enabled
-                      ? "معطّل في السياسة الأمنية."
-                      : `المزوّد: ${provider.label} (${provider.model}) — سيُرسل نص الطلب وكتالوج الأدوات وأسماء ملفات مساحة العمل إلى المزوّد، دون محتوى الملفات. هذه موافقة لهذه المهمة فقط.`}
+                    : !policy.internet.enabled
+                      ? "الاتصال الخارجي محظور: فعّل الإنترنت أولاً من السياسة الأمنية."
+                      : !policy.cloud_model.enabled
+                        ? "النموذج الخارجي معطّل في السياسة الأمنية."
+                        : `الوجهة: ${provider.destinationHost ?? "غير معروفة"} · المزوّد: ${provider.label} (${provider.model}). سيُرسل نص الطلب وتعليمات التخطيط وكتالوج الأدوات وأسماء ملفات مساحة العمل، دون محتويات الملفات. بعد المتابعة ستراجع تفاصيل الإرسال وتؤكد موافقتك في خطوة منفصلة.`}
                 </span>
               </span>
             </label>
             <button
               type="button"
-              onClick={submit}
+              onClick={() => submit()}
               disabled={busy}
               className="rounded-xl bg-gradient-to-l from-emerald-400 to-cyan-400 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:brightness-110 disabled:opacity-60"
             >
-              {busy ? "جارٍ التخطيط والتنفيذ…" : "أرسل الطلب"}
+              {busy ? "جارٍ التخطيط والتنفيذ…" : useLlm ? "مراجعة الاتصال الخارجي" : "أرسل الطلب"}
             </button>
           </div>
+
+          {pendingExternalApproval && (
+            <div className="mt-4 rounded-2xl border border-amber-300/30 bg-amber-400/5 p-4">
+              <h3 className="text-sm font-bold text-amber-100">تأكيد اتصال خارجي لمرة واحدة</h3>
+              <p className="mt-2 rounded-lg bg-black/30 p-2 text-xs text-slate-200">{pendingExternalCommand}</p>
+              <dl className="mt-2 space-y-1 text-xs text-slate-200">
+                <div><dt className="inline text-slate-400">المزوّد: </dt><dd className="inline">{provider.label}</dd></div>
+                <div><dt className="inline text-slate-400">النموذج: </dt><dd className="inline">{provider.model}</dd></div>
+                <div><dt className="inline text-slate-400">المضيف: </dt><dd className="inline" dir="ltr">{provider.destinationHost ?? "غير معروفة"}</dd></div>
+                <div><dt className="inline text-slate-400">نقطة النهاية: </dt><dd className="inline" dir="ltr">{provider.requestMethod ?? "POST"} {provider.destinationPath ?? "غير معروفة"}</dd></div>
+                <div><dt className="inline text-slate-400">المصادقة: </dt><dd className="inline">سيُرسل مفتاح API في ترويسة <span dir="ltr">{provider.authHeaderName ?? "غير معروفة"}</span>؛ لن تُعرض قيمة المفتاح أو تُدرج في سجل التدقيق.</dd></div>
+                <div><dt className="inline text-slate-400">البيانات: </dt><dd className="inline">نص طلبك، تعليمات التخطيط، كتالوج الأدوات، وأسماء ملفات مساحة العمل. لا تُرسل محتويات الملفات.</dd></div>
+              </dl>
+              <p className="mt-2 text-[11px] text-amber-100/80">ستُستخدم الموافقة لهذه المهمة والوجهة المحددتين فقط، وستنتهي صلاحيتها سريعاً ولا يمكن إعادة استخدامها.</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" onClick={() => submit(true)} disabled={busy} className="rounded-xl bg-amber-300 px-4 py-2 text-xs font-bold text-slate-950 disabled:opacity-60">أوافق على الإرسال لهذه المهمة</button>
+                <button type="button" onClick={() => { setPendingExternalApproval(false); setPendingExternalCommand(null); }} disabled={busy} className="rounded-xl border border-white/15 px-4 py-2 text-xs text-slate-200">إلغاء</button>
+              </div>
+            </div>
+          )}
 
           {error && (
             <p className="mt-3 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">

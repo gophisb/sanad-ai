@@ -56,12 +56,73 @@ async function memoriesOf(taskId: number) {
 beforeEach(resetState);
 
 describe("engine — gate decisions inside the task lifecycle", () => {
-  it("allow: a non-sensitive step completes without approval", async () => {
-    const { task } = await createTask("احفظ معلومة: اختبار المسار المسموح");
-    const detail = await runTask(task.id);
-    expect(detail?.task.status).toBe("done");
-    expect(statuses(detail)).toEqual(["memory.save:done"]);
+  it("records accepted task-state transitions in the durable audit stream", async () => {
+    const { task } = await createTask(MAIL);
+    const waiting = await runTask(task.id);
+    expect(waiting?.task.status).toBe("awaiting_approval");
+
+    const events = await db
+      .select()
+      .from(auditEvents)
+      .where(eq(auditEvents.event, "TASK_STATE_TRANSITION"));
+    const transition = events.find((event) => (event.detail as Record<string, unknown>).taskId === task.id);
+    expect(transition?.detail).toMatchObject({
+      taskId: task.id,
+      from: "pending",
+      to: "awaiting_approval",
+    });
+    expect(transition?.actor).toBe("task_state_machine");
+  });
+
+  it("persistent memory save waits for owner approval", async () => {
+    const { task } = await createTask("احفظ معلومة: اختبار المسار المحمي");
+    const waiting = await runTask(task.id);
+    expect(waiting?.task.status).toBe("awaiting_approval");
+    expect(statuses(waiting)).toEqual(["memory.save:awaiting_approval"]);
+    expect(await memoriesOf(task.id)).toHaveLength(0);
+
+    const approved = await decideApproval(task.id, waiting!.steps[0].id, "granted");
+    expect(approved.task?.task.status).toBe("done");
+    expect(statuses(approved.task)).toEqual(["memory.save:done"]);
     expect(await memoriesOf(task.id)).toHaveLength(1);
+
+    const verificationEvents = await db
+      .select()
+      .from(auditEvents)
+      .where(eq(auditEvents.event, "TOOL_VERIFICATION_COMPLETED"));
+    const verified = verificationEvents.find(
+      (event) => (event.detail as Record<string, unknown>).taskId === task.id,
+    );
+    expect(verified?.detail).toMatchObject({
+      taskId: task.id,
+      tool: "memory.save",
+      ok: true,
+    });
+  });
+
+  it("read-back verifies report and file persistence before task completion", async () => {
+    const { task } = await createTask(MAIL);
+    const first = await runTask(task.id);
+    const afterRead = await decideApproval(task.id, first!.steps[0].id, "granted");
+    expect(afterRead.task?.steps[1].status).toBe("done");
+    expect(afterRead.task?.steps[2].status).toBe("awaiting_approval");
+
+    const final = await decideApproval(task.id, afterRead.task!.steps[2].id, "granted");
+    expect(final.task?.task.status).toBe("done");
+
+    const events = await db
+      .select()
+      .from(auditEvents)
+      .where(eq(auditEvents.event, "TOOL_VERIFICATION_COMPLETED"));
+    const evidence = events
+      .filter((event) => (event.detail as Record<string, unknown>).taskId === task.id)
+      .map((event) => event.detail as Record<string, unknown>);
+    expect(evidence).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ tool: "report.create", ok: true }),
+        expect.objectContaining({ tool: "file.write", ok: true }),
+      ]),
+    );
   });
 
   it("require_approval: execution stops at the sensitive step", async () => {
@@ -181,9 +242,15 @@ describe("engine — approvals", () => {
 });
 
 describe("engine — concurrency (CB-2)", () => {
-  it("parallel runs execute a step exactly once", async () => {
+  it("parallel approval attempts execute a memory write exactly once", async () => {
     const { task } = await createTask("احفظ معلومة: اختبار التزامن");
-    await Promise.all(Array.from({ length: 5 }, () => runTask(task.id)));
+    const waiting = await runTask(task.id);
+    const stepId = waiting!.steps[0].id;
+    const approvals = await Promise.all([
+      decideApproval(task.id, stepId, "granted"),
+      decideApproval(task.id, stepId, "granted"),
+    ]);
+    expect(approvals.filter((result) => result.ok)).toHaveLength(1);
     expect(await memoriesOf(task.id)).toHaveLength(1);
     const detail = await mustDetail(task.id);
     expect(detail.task.status).toBe("done");
@@ -194,7 +261,13 @@ describe("engine — concurrency (CB-2)", () => {
 describe("engine — durability & recovery (G5)", () => {
   it("an interrupted step is never silently re-executed", async () => {
     const { task } = await createTask("احفظ معلومة: خطوة منقطعة");
-    await db.update(taskSteps).set({ status: "running", attempts: 1 }).where(eq(taskSteps.taskId, task.id));
+    await runTask(task.id);
+    await db.update(taskSteps).set({
+      status: "running",
+      approvalStatus: "granted",
+      approvedAt: new Date(),
+      attempts: 1,
+    }).where(eq(taskSteps.taskId, task.id));
     await db.update(tasks).set({ status: "running" }).where(eq(tasks.id, task.id));
 
     const detail = await runTask(task.id);
@@ -203,7 +276,10 @@ describe("engine — durability & recovery (G5)", () => {
     expect(await memoriesOf(task.id)).toHaveLength(0);
 
     const retried = await applyTaskAction(task.id, "retry");
-    expect(retried.task?.task.status).toBe("done");
+    expect(retried.task?.task.status).toBe("awaiting_approval");
+    expect(await memoriesOf(task.id)).toHaveLength(0);
+    const reapproved = await decideApproval(task.id, retried.task!.steps[0].id, "granted");
+    expect(reapproved.task?.task.status).toBe("done");
     expect(await memoriesOf(task.id)).toHaveLength(1);
   });
 

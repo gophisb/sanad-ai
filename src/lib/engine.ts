@@ -1,5 +1,6 @@
 import { db, taskLockPool } from "@/db";
 import {
+  auditEvents,
   documents,
   taskSteps,
   tasks,
@@ -9,21 +10,29 @@ import {
 } from "@/db/schema";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { logEvent, logEventStrict } from "@/lib/audit";
+import { issueExternalConsent } from "@/lib/external-consent";
+import { installedSearchConsentInfo, searchRequestDigest } from "@/lib/tools/web";
+import { createSearchApprovalScope, matchesSearchApprovalScope } from "@/lib/external-approval-scope";
+import { auditGuardActive } from "@/lib/dbguard";
 import { evaluateGate } from "@/lib/gate";
 import { planTask } from "@/lib/planner";
 import { getPolicy } from "@/lib/policy";
+import { assertTaskStateTransition, type TaskLifecycleState } from "@/lib/task-state-machine";
 import { getTool } from "@/lib/tools";
 import {
+  asNumber,
   asRecord,
   asString,
   type StepSummary,
   type ToolContext,
   type ToolResult,
+  type ToolVerification,
 } from "@/lib/types";
 
+export type ExternalApprovalDestination = { provider: string; label: string; host: string };
 export type TaskDetail = {
   task: TaskRow;
-  steps: TaskStepRow[];
+  steps: (TaskStepRow & { approvalDestination?: ExternalApprovalDestination | null })[];
   documents: DocumentRow[];
 };
 
@@ -53,20 +62,64 @@ export async function getTaskDetail(id: number): Promise<TaskDetail | null> {
     .from(documents)
     .where(eq(documents.taskId, id))
     .orderBy(desc(documents.id));
-  return { task, steps, documents: docs };
+  const searchDestination = steps.some((step) => step.tool === "web.search" && step.status === "awaiting_approval")
+    ? installedSearchConsentInfo()
+    : null;
+  return {
+    task,
+    steps: steps.map((step) =>
+      step.tool === "web.search" && step.status === "awaiting_approval"
+        ? {
+            ...step,
+            approvalDestination: searchDestination
+              ? {
+                  provider: searchDestination.name,
+                  label: searchDestination.label,
+                  host: searchDestination.host,
+                }
+              : null,
+          }
+        : step,
+    ),
+    documents: docs,
+  };
 }
 
-async function setTaskStatus(taskId: number, status: string, extra: Partial<TaskRow> = {}) {
-  await db
-    .update(tasks)
-    .set({ status, updatedAt: new Date(), ...extra })
-    .where(eq(tasks.id, taskId));
+async function setTaskStatus(
+  taskId: number,
+  status: TaskLifecycleState,
+  extra: Partial<TaskRow> = {},
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [current] = await tx
+      .select({ status: tasks.status })
+      .from(tasks)
+      .where(eq(tasks.id, taskId))
+      .limit(1)
+      .for("update");
+    if (!current) return;
+
+    assertTaskStateTransition(current.status, status);
+    await tx
+      .update(tasks)
+      .set({ status, updatedAt: new Date(), ...extra })
+      .where(eq(tasks.id, taskId));
+
+    if (current.status !== status) {
+      await tx.insert(auditEvents).values({
+        actor: "task_state_machine",
+        event: "TASK_STATE_TRANSITION",
+        severity: "info",
+        detail: { taskId, from: current.status, to: status },
+      });
+    }
+  });
 }
 
 /** Create a durable task from a natural-language command. Planning never executes anything. */
 export async function createTask(
   command: string,
-  options: { useLlm?: boolean } = {},
+  options: { useLlm?: boolean; externalConsentToken?: string } = {},
 ): Promise<TaskDetail> {
   const trimmed = command.trim();
   if (trimmed.length < 3) throw new Error("الطلب قصير جداً");
@@ -239,6 +292,19 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
     if (step.status !== "pending") return settleOnStep(detail, step);
 
     const spec = getTool(step.tool);
+    if (spec?.requiresVerification && !spec.verify) {
+      await logEventStrict("TOOL_VERIFICATION_UNAVAILABLE", {
+        actor: "security_gate",
+        severity: "critical",
+        detail: { taskId, stepId: step.id, tool: spec.name },
+      });
+      await db
+        .update(taskSteps)
+        .set({ status: "failed", error: "لا يوجد مدقق مستقل للأثر المطلوب.", finishedAt: new Date() })
+        .where(eq(taskSteps.id, step.id));
+      await setTaskStatus(taskId, "failed");
+      return getTaskDetail(taskId);
+    }
     if (!spec) {
       await db
         .update(taskSteps)
@@ -318,12 +384,62 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
     if (claimed.length === 0) return getTaskDetail(taskId);
     if (task.status !== "running") await setTaskStatus(taskId, "running");
 
+    let externalConsentToken: string | undefined;
+    if (spec.name === "web.search") {
+      if (step.approvalStatus !== "granted" || !step.approvedAt) {
+        throw new Error("لا توجد موافقة مالك موثقة لهذه العملية الخارجية.");
+      }
+      const approvalEvents = await db
+        .select({ detail: auditEvents.detail })
+        .from(auditEvents)
+        .where(and(
+          eq(auditEvents.event, "APPROVAL_GRANTED"),
+          sql`(${auditEvents.detail} ->> 'taskId')::int = ${taskId}`,
+          sql`(${auditEvents.detail} ->> 'stepId')::int = ${step.id}`,
+        ))
+        .orderBy(desc(auditEvents.id))
+        .limit(1);
+      const approvalDetail = asRecord(approvalEvents[0]?.detail);
+      const approvedExternal = asRecord(approvalDetail.externalApproval);
+      const destination = installedSearchConsentInfo();
+      const requestDigest = searchRequestDigest(
+        asString(input.query).trim(),
+        Math.min(Math.max(asNumber(input.limit, 5), 1), 10),
+      );
+      if (!destination || !requestDigest || !matchesSearchApprovalScope(
+        approvedExternal,
+        { provider: destination.name, host: destination.host },
+        requestDigest,
+        step.approvedAt,
+      )) {
+        const reason = "تغيّرت وجهة البحث أو بياناته منذ الموافقة؛ يلزم طلب موافقة جديدة.";
+        await db.update(taskSteps)
+          .set({ status: "failed", error: reason, finishedAt: new Date() })
+          .where(eq(taskSteps.id, step.id));
+        await setTaskStatus(taskId, "failed");
+        await logEvent("EXTERNAL_APPROVAL_SCOPE_MISMATCH", {
+          actor: "security_gate",
+          severity: "critical",
+          detail: { taskId, stepId: step.id, tool: step.tool },
+        });
+        return getTaskDetail(taskId);
+      }
+      externalConsentToken = await issueExternalConsent({
+        purpose: "web_search",
+        provider: destination.name,
+        host: destination.host,
+        requestDigest,
+        metadata: { taskId, stepId: step.id, approvedAt: step.approvedAt.toISOString() },
+      });
+    }
+
     const ctx: ToolContext = {
       taskId,
       taskTitle: task.title,
       command: task.command,
       previous: previousSummaries(detail.steps),
       policy,
+      externalConsentToken,
     };
 
     // Record intent durably before invoking any tool with possible side effects.
@@ -345,6 +461,47 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
       };
     }
     const durationMs = Date.now() - startedAt;
+
+    if (result.ok && spec.requiresVerification) {
+      let verification: ToolVerification;
+      try {
+        if (!spec.verify) throw new Error("post-action verifier is not registered");
+        await logEventStrict("TOOL_VERIFICATION_STARTED", {
+          actor: "verification_engine",
+          severity: "notice",
+          detail: { taskId, stepId: step.id, tool: spec.name },
+        });
+        verification = await spec.verify(input, ctx, result);
+        await logEventStrict("TOOL_VERIFICATION_COMPLETED", {
+          actor: "verification_engine",
+          severity: verification.ok ? "info" : "warning",
+          detail: {
+            taskId,
+            stepId: step.id,
+            tool: spec.name,
+            ok: verification.ok,
+            summary: verification.summary.slice(0, 180),
+            evidence: verification.evidence ?? {},
+          },
+        });
+      } catch (error) {
+        const reason = error instanceof Error ? error.message.slice(0, 180) : "verification failed";
+        await logEvent("TOOL_VERIFICATION_FAILED", {
+          actor: "verification_engine",
+          severity: "critical",
+          detail: { taskId, stepId: step.id, tool: spec.name, error: reason },
+        });
+        verification = { ok: false, summary: reason };
+      }
+
+      if (!verification.ok) {
+        result = {
+          ok: false,
+          summary: "اكتمل التنفيذ الأولي، لكن فشل التحقق من الأثر المحفوظ؛ لم تُسجّل الخطوة ناجحة.",
+          error: verification.summary,
+        };
+      }
+    }
 
     if (!result.ok) {
       await db
@@ -397,6 +554,7 @@ export async function decideApproval(
   stepId: number,
   decision: "granted" | "denied",
   note?: string,
+  expectedExternal?: { provider: string; host: string },
 ): Promise<{ ok: boolean; error?: string; task?: TaskDetail | null }> {
   const detail = await getTaskDetail(taskId);
   if (!detail) return { ok: false, error: "المهمة غير موجودة" };
@@ -404,6 +562,26 @@ export async function decideApproval(
   if (!step) return { ok: false, error: "الخطوة غير موجودة" };
   if (step.status !== "awaiting_approval") return { ok: false, error: NOT_AWAITING };
   const cleanNote = note ? note.slice(0, 500) : null;
+  const approvalTimestamp = new Date();
+  let externalApproval: Record<string, string> | undefined;
+  if (decision === "granted" && step.tool === "web.search") {
+    const destination = installedSearchConsentInfo();
+    const input = asRecord(step.input);
+    const requestDigest = searchRequestDigest(
+      asString(input.query).trim(),
+      Math.min(Math.max(asNumber(input.limit, 5), 1), 10),
+    );
+    if (!destination || !requestDigest ||
+        expectedExternal?.provider !== destination.name ||
+        expectedExternal?.host !== destination.host) {
+      return { ok: false, error: "تغيّرت وجهة البحث؛ حدّث المهمة وراجع المزوّد والمضيف قبل الموافقة." };
+    }
+    externalApproval = createSearchApprovalScope(
+      { provider: destination.name, host: destination.host },
+      requestDigest,
+      approvalTimestamp,
+    ) ?? undefined;
+  }
   await logEventStrict("APPROVAL_DECISION_REQUESTED", {
     actor: "owner",
     severity: "notice",
@@ -437,23 +615,34 @@ export async function decideApproval(
     return { ok: true, task: await getTaskDetail(taskId) };
   }
 
-  const updated = await db
-    .update(taskSteps)
-    .set({
-      approvalStatus: "granted",
-      status: "pending",
-      approvalNote: cleanNote,
-      approvedAt: new Date(),
-      error: null,
-    })
-    .where(awaiting)
-    .returning({ id: taskSteps.id });
-  if (updated.length === 0) return { ok: false, error: NOT_AWAITING };
-  await logEvent("APPROVAL_GRANTED", {
-    actor: "owner",
-    severity: "notice",
-    detail: { taskId, stepId, tool: step.tool, note: cleanNote },
+  if (!(await auditGuardActive())) {
+    throw new Error("Append-only audit guard is not active; sensitive operation blocked");
+  }
+  const grantApplied = await db.transaction(async (tx) => {
+    const updated = await tx
+      .update(taskSteps)
+      .set({
+        approvalStatus: "granted",
+        status: "pending",
+        approvalNote: cleanNote,
+        approvedAt: approvalTimestamp,
+        error: null,
+      })
+      .where(awaiting)
+      .returning({ id: taskSteps.id });
+    if (updated.length === 0) return false;
+    await tx.insert(auditEvents).values({
+      actor: "owner",
+      event: "APPROVAL_GRANTED",
+      severity: "notice",
+      detail: {
+        taskId, stepId, tool: step.tool, note: cleanNote,
+        ...(externalApproval ? { externalApproval } : {}),
+      },
+    });
+    return true;
   });
+  if (!grantApplied) return { ok: false, error: NOT_AWAITING };
 
   const fresh = await getTaskDetail(taskId);
   if (!fresh || fresh.task.status === "paused" || TERMINAL.has(fresh.task.status)) {

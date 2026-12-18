@@ -1,6 +1,7 @@
 import { requireOwnerApi } from "@/lib/auth";
 import { actionLimiter, tooManyRequests } from "@/lib/ratelimit";
 import { clientKey } from "@/lib/session";
+import { parseOwnerApprovalDecision } from "@/lib/approval";
 import { applyTaskAction, decideApproval, getTaskDetail, type TaskAction } from "@/lib/engine";
 
 export const dynamic = "force-dynamic";
@@ -41,13 +42,24 @@ export async function POST(request: Request, { params }: Ctx) {
   const action = typeof body.action === "string" ? body.action : "run";
 
   if (action === "approve") {
+    const decision = parseOwnerApprovalDecision(body.decision);
+    if (!decision) {
+      return Response.json({ ok: false, error: "قرار الموافقة غير صالح؛ يجب تحديد granted أو denied صراحةً" }, { status: 400 });
+    }
     const stepId = Number(body.stepId);
-    const decision = body.decision === "denied" ? "denied" : "granted";
     if (!Number.isFinite(stepId)) {
       return Response.json({ ok: false, error: "معرّف الخطوة غير صالح" }, { status: 400 });
     }
     const note = typeof body.note === "string" ? body.note : undefined;
-    const result = await decideApproval(taskId, stepId, decision, note);
+    const expected = body.expectedExternal && typeof body.expectedExternal === "object"
+      ? body.expectedExternal as Record<string, unknown>
+      : undefined;
+    const result = await decideApproval(
+      taskId, stepId, decision, note,
+      expected && typeof expected.provider === "string" && typeof expected.host === "string"
+        ? { provider: expected.provider, host: expected.host }
+        : undefined,
+    );
     if (!result.ok) return Response.json({ ok: false, error: result.error }, { status: 400 });
     return Response.json({ ok: true, task: result.task });
   }
