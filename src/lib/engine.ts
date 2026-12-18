@@ -402,7 +402,17 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
         approvedExternal.requestDigest !== requestDigest ||
         approvedExternal.approvedAt !== step.approvedAt.toISOString()
       ) {
-        throw new Error("تغيّرت وجهة البحث أو بياناته منذ الموافقة؛ يلزم طلب موافقة جديدة.");
+        const reason = "تغيّرت وجهة البحث أو بياناته منذ الموافقة؛ يلزم طلب موافقة جديدة.";
+        await db.update(taskSteps)
+          .set({ status: "failed", error: reason, finishedAt: new Date() })
+          .where(eq(taskSteps.id, step.id));
+        await setTaskStatus(taskId, "failed");
+        await logEvent("EXTERNAL_APPROVAL_SCOPE_MISMATCH", {
+          actor: "security_gate",
+          severity: "critical",
+          detail: { taskId, stepId: step.id, tool: step.tool },
+        });
+        return getTaskDetail(taskId);
       }
       externalConsentToken = await issueExternalConsent({
         purpose: "web_search",
