@@ -40,7 +40,7 @@ _الإصدار 1.2.0 — بعد الدفعة الثانية (انظر `BATCH2_E
 | `tests/approval.test.ts` | تحليل قرار موافقة المالك | 11 |
 | `tests/execution-idempotency.test.ts` | ثبات هوية التنفيذ وتغير بصمة الفعل | 3 |
 
-التشغيل: `npx vitest run` (قاعدة `commander_test` معزولة). آخر إثبات CI على هذا الفرع: 14 ملف اختبار، 215 اختباراً ناجحاً، ونجاح TypeScript وESLint والبناء على commit `0dbdcba` (run #420). رابط التشغيل: https://github.com/gophisb/sanad-ai/actions/runs/50275244939. اجتياز CI لا يثبت الجاهزية الإنتاجية أو سلامة كل الحالات. بقيت 4 ثغرات متوسطة في npm audit، دون عالية أو حرجة. كما أظهر البناء 4 تحذيرات Turbopack عن تتبع الوصول الديناميكي لنظام الملفات في `src/lib/paths.ts`؛ لم تُعالج في هذه الدفعة. التفاصيل في `SIDE_EFFECT_IDEMPOTENCY_AND_RECOVERY.md`.
+التشغيل: `npx vitest run` (قاعدة `commander_test` معزولة). آخر إثبات CI على هذا الفرع: 14 ملف اختبار، 215 اختباراً ناجحاً، ونجاح TypeScript وESLint والبناء على commit `5f1d68d` (run #420). رابط التشغيل: https://github.com/gophisb/sanad-ai/actions/runs/50275244939. اجتياز CI لا يثبت الجاهزية الإنتاجية أو سلامة كل الحالات. بقيت 4 ثغرات متوسطة في npm audit، دون عالية أو حرجة. كما أظهر البناء 4 تحذيرات Turbopack عن تتبع الوصول الديناميكي لنظام الملفات في `src/lib/paths.ts`؛ لم تُعالج في هذه الدفعة. التفاصيل في `SIDE_EFFECT_IDEMPOTENCY_AND_RECOVERY.md`.
 
 ## 3. غير موجود (مقصود أو مؤجّل)
 
