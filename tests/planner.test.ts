@@ -46,6 +46,13 @@ describe("local Arabic planner — offline (G2/G3)", () => {
     }
   });
 
+  it("asks for a file instead of guessing when data intent is ambiguous", () => {
+    const plan = buildLocalPlan("حلل البيانات");
+    expect(plan.intent).toBe("general");
+    expect(plan.steps.map((step) => step.tool)).toEqual(["workspace.list"]);
+    expect(plan.note).toContain("لن أقرأ ملفاً بالتخمين");
+  });
+
   it("extracts the right inputs", () => {
     expect(buildLocalPlan("حلّل ملف المبيعات وأنشئ تقريراً").steps[1].input.path).toBe(
       "workspace/data/sales.csv",
