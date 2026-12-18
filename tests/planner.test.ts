@@ -73,6 +73,12 @@ describe("local Arabic planner — offline (G2/G3)", () => {
     expect(plan.steps.some((step) => step.tool === "web.search")).toBe(false);
   });
 
+  it("does not mistake an offline topic for a request to avoid web search", () => {
+    const plan = buildLocalPlan("ابحث في الإنترنت عن حلول للعمل بدون إنترنت");
+    expect(plan.intent).toBe("web_search");
+    expect(plan.steps[0].tool).toBe("web.search");
+  });
+
   it("extracts the right inputs", () => {
     expect(buildLocalPlan("حلّل ملف المبيعات وأنشئ تقريراً").steps[1].input.path).toBe(
       "workspace/data/sales.csv",

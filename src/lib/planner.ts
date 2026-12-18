@@ -110,7 +110,7 @@ const CLARIFY_NOTE =
 function hasNegatedWebIntent(command: string): boolean {
   return (
     /(?:^|\s)(?:لا|لم|لن)\s+(?:ابحث|تبحث|اتصل|تتصل|استخدم|تستخدم)(?:\s|$).*(?:انترنت|ويب|جوجل|غوغل)/u.test(command) ||
-    /(?:^|\s)(?:بدون|دون)\s+.*(?:انترنت|ويب)(?:\s|$)/u.test(command)
+    /^(?:بدون|دون)\s+(?:(?:اتصال|استخدام)\s+)?(?:بال)?(?:ال)?انترنت(?:\s|$)/u.test(command)
   );
 }
 
