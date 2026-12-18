@@ -156,6 +156,20 @@ describe("model plan validation — the model plans, it never authorises", () =>
     }, "test", "fallback", "اعرض الملفات")).toBeNull();
   });
 
+  it.each([
+    ["general", "data.analyze", { path: "workspace/data/sales.csv" }],
+    ["data_analysis", "mail.read", { path: "workspace/emails.json", query: "", limit: 5 }],
+    ["memory_save", "memory.recall", { query: "x", limit: 5 }],
+    ["web_search", "data.analyze", { path: "workspace/data/sales.csv" }],
+    ["task_list", "file.search", { query: "x", limit: 5 }],
+    ["memory_save", "workspace.list", {}],
+  ])("rejects an intent/tool mismatch (%s with %s)", (intent, tool, input) => {
+    expect(validatePlan({
+      intent,
+      steps: [{ tool, input }],
+    }, "test", "fallback", "نفّذ المهمة")).toBeNull();
+  });
+
   it("returns null when nothing valid remains", () => {
     expect(validatePlan({ steps: [{ tool: "shell.exec" }] }, "test", "x")).toBeNull();
     expect(validatePlan("not json", "test", "x")).toBeNull();
