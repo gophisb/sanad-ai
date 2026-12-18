@@ -431,6 +431,18 @@ export function buildLocalPlan(command: string): Plan {
     };
   }
 
+  // A negation-only request must not fall through into an unrelated file read.
+  if (
+    hasNegatedWebIntent(normalized) ||
+    hasNegatedMemorySave(normalized) ||
+    hasNegatedMailRead(normalized)
+  ) {
+    return clarificationPlan(
+      command,
+      "احترمت القيد الذي ذكرته. لم أنفذ الإجراء المنفي ولم أستبدله بقراءة ملفات أو مهمة أخرى؛ حدّد المهمة التي تريد تنفيذها.",
+    );
+  }
+
   // General fallback: inspect, read the most relevant file, report.
   const target = pickFile(files, normalized, [".md", ".csv", ".json", ".txt"], [], true);
   if (!target) {
