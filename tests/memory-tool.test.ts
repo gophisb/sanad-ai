@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { db } from "@/db";
 import { memories } from "@/db/schema";
-import { eq, inArray } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { memoryRecall } from "@/lib/tools/memory";
 
 let insertedIds: number[] = [];
