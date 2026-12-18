@@ -21,7 +21,7 @@ describe("conversation routing", () => {
     expect(isConversationalRequest("ابحث في الإنترنت عن أحدث إصدارات Next.js")).toBe(false);
   });
 
-  it("answers capability questions locally without implying tool execution", () => {
+  it("keeps unsupported writing requests out of the legacy task fallback", () => {\n    expect(isConversationalRequest("اكتب رسالة شكر قصيرة")).toBe(true);\n    expect(isConversationalRequest("اشرح الفرق بين الوكيل والمساعد")).toBe(true);\n  });\n\n  it("answers capability questions locally without implying tool execution", () => {
     const reply = localConversationReply(
       "عرّف بنفسك واذكر ما المهام التي تستطيع مساعدتي فيها",
     );
