@@ -102,7 +102,7 @@ export type ToolSpec = {
   /** Set for durable side effects that must be read back before success is recorded. */
   requiresVerification?: boolean;
   /** Retry policy for actions that may produce durable side effects. */
-  retrySafety?: "safe_retry" | "reconcile_first" | "manual_only";
+  retrySafety: "safe_retry" | "reconcile_first" | "manual_only";
   /** Recover a previously completed effect; null means no matching effect is observable. */
   reconcile?: (input: ToolInput, ctx: ToolContext) => Promise<ToolResult | null>;
   /** Materialize all context-derived action data before approval and persist it as input. */
