@@ -25,6 +25,16 @@ describe("local Arabic planner — offline (G2/G3)", () => {
     expect(plan.steps.map((step) => step.tool)).toEqual(expectedTools);
   });
 
+  it("does not route a standalone greeting/message to the mail tool", () => {
+    const plan = buildLocalPlan(
+      "رسالة مرحباً سند. عرّف بنفسك في جملتين، واذكر ما المهام التي تستطيع مساعدتي فيها.",
+    );
+    expect(plan.intent).toBe("general");
+    expect(plan.steps.map((step) => step.tool)).toEqual(["workspace.list"]);
+    expect(plan.steps.some((step) => step.tool === "mail.read")).toBe(false);
+    expect(plan.steps.some((step) => step.tool === "report.create")).toBe(false);
+  });
+
   it("extracts the right inputs", () => {
     expect(buildLocalPlan("حلّل ملف المبيعات وأنشئ تقريراً").steps[1].input.path).toBe(
       "workspace/data/sales.csv",
