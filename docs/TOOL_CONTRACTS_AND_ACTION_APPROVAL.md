@@ -85,16 +85,15 @@ New or expanded tests cover:
 - The digest binds the application-level approval to the exact action data. It is **not** a digital signature and does not protect against a database superuser or an attacker who can rewrite both the audit record and task data.
 - The append-only audit guard and database role separation remain important parts of the trust boundary.
 - Schema validation does not replace semantic checks inside tools, filesystem path scoping, the policy gate, or post-action verification.
-- A matching approval digest does not provide exactly-once side-effect semantics. Crash/retry reconciliation remains a separate P0 work item.
+- A matching approval digest does not provide universal exactly-once side-effect semantics. The existing local write tools now have tool-specific retry reconciliation; see `docs/SIDE_EFFECT_IDEMPOTENCY_AND_RECOVERY.md` for its exact scope and limits.
 - The 15-minute approval lifetime is an explicit initial policy choice and should be reviewed with real workflow behavior before wider release.
-- No MCP, A2A, Dapr, ADK, computer-use runtime, new package, or new database migration was added.
+- No MCP, A2A, Dapr, ADK, computer-use runtime, third-party package, or standalone SQL migration file was added. A later, separate recovery batch added nullable idempotency columns and unique indexes to the Drizzle schema; apply them with `drizzle-kit push` before any deployment.
 
 ## 4. Change boundaries
 
 This batch addresses only the first implementation item: executable tool contracts, action-bound approval, materialized action previews, and immediate pre-execution revalidation.
 
 It does not implement the remaining task-engine gaps:
-- Side-effect idempotency and crash reconciliation.
 - Coordinated pause/cancel semantics.
 - A dedicated step state machine.
 - Atomic task creation.
