@@ -22,6 +22,7 @@ export const taskList: ToolSpec = {
   risk: "safe",
   section: "none",
   inputs: ["limit"],
+  retrySafety: "safe_retry",
   async run(input, ctx) {
     const limit = Math.min(Math.max(asNumber(input.limit, 10), 1), 50);
     const rows = await db
