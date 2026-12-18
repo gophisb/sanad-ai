@@ -10,6 +10,7 @@ describe("conversation routing", () => {
     ).toBe(true);
     expect(isConversationalRequest("السلام عليكم، كيف حالك؟")).toBe(true);
     expect(isConversationalRequest("ما عاصمة الجزائر؟")).toBe(true);
+    expect(isConversationalRequest("هل تستطيع قراءة رسائل البريد؟")).toBe(true);
   });
 
   it("keeps explicit operational requests on the task engine", () => {
