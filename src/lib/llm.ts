@@ -1,4 +1,5 @@
 import { asRecord, asString, type Plan, type PlannedStep } from "@/lib/types";
+import { normalizeArabic } from "@/lib/arabic";
 import { TOOLS, catalogForPrompt } from "@/lib/tools";
 import { listWorkspaceFiles } from "@/lib/paths";
 import { externalFetch, externalRequestDigest } from "@/lib/egress";
@@ -275,8 +276,40 @@ function extractJson(text: string): unknown {
   return JSON.parse(raw.slice(start, end + 1));
 }
 
+const VALID_INTENTS = new Set([
+  "mail", "data_analysis", "data_compare", "file_search", "task_list",
+  "report", "web_search", "memory_save", "memory_recall", "project_audit", "general",
+]);
+
+/** Explicit owner constraints override model suggestions; ambiguity fails closed. */
+function violatesExplicitCommandConstraints(command: string, tools: string[]): boolean {
+  const text = normalizeArabic(command);
+  const has = (pattern: RegExp) => pattern.test(text);
+  const hasTool = (name: string) => tools.includes(name);
+
+  const forbidsInternet =
+    has(/(?:^|\\s)(?:لا|لم|لن)\\s+(?:تستخدم|استخدم|تتصل|اتصل|تبحث|ابحث)(?:\\s+في)?\\s+(?:ال)?انترنت/u) ||
+    has(/^(?:بدون|دون)\\s+(?:(?:اتصال|استخدام)\\s+)?(?:بال)?(?:ال)?انترنت(?:\\s|$)/u);
+  if (forbidsInternet && hasTool("web.search")) return true;
+
+  const forbidsMemorySave =
+    has(/(?:^|\\s)(?:لا|لم|لن)\\s+(?:تحفظ|احفظ|تسجل|سجل|تخزن|خزن)(?:\\s|$)/u);
+  if (forbidsMemorySave && hasTool("memory.save")) return true;
+
+  const forbidsMailRead =
+    has(/(?:^|\\s)(?:لا|لم|لن)\\s+(?:تقرا|اقرا|تفتح|افتح)(?:\\s|$).*(?:بريد|رسائل|ايميل|صندوق)/u);
+  if (forbidsMailRead && hasTool("mail.read")) return true;
+
+  const requestsMailSend =
+    has(/(?:^|\\s)(?:ارسل|ترسل|ارسال|ابعث|بعث)(?:\\s|$)/u) &&
+    has(/(?:بريد|رسائل|رساله|ايميل|ايميلات|صندوق|mail|inbox|email)/u);
+  if (requestsMailSend && hasTool("mail.read")) return true;
+
+  return false;
+}
+
 /** Validate and normalise a model-produced plan. Tools/risk come from our registry only. */
-export function validatePlan(raw: unknown, plannerLabel: string, fallbackTitle: string): Plan | null {
+export function validatePlan(raw: unknown, plannerLabel: string, fallbackTitle: string, command = ""): Plan | null {
   const root = asRecord(raw);
   if (!Array.isArray(root.steps) || root.steps.length === 0 || root.steps.length > 8) return null;
   const steps: PlannedStep[] = [];
@@ -299,9 +332,13 @@ export function validatePlan(raw: unknown, plannerLabel: string, fallbackTitle: 
     });
   }
 
+  const intent = asString(root.intent, "general").slice(0, 40) || "general";
+  if (!VALID_INTENTS.has(intent)) return null;
+  if (command && violatesExplicitCommandConstraints(command, steps.map((step) => step.tool))) return null;
+
   return {
     title: (asString(root.title).trim() || fallbackTitle).slice(0, 140),
-    intent: asString(root.intent, "general").slice(0, 40) || "general",
+    intent,
     summary: asString(root.summary).trim().slice(0, 500) || "خطة مقترحة من النموذج اللغوي.",
     steps,
     planner: plannerLabel,
@@ -320,5 +357,5 @@ export async function planWithProvider(
   }
   const text = await callProvider(provider, prepared, consentToken);
   const parsed = extractJson(text);
-  return validatePlan(parsed, provider.name, command.slice(0, 60));
+  return validatePlan(parsed, provider.name, command.slice(0, 60), command);
 }
