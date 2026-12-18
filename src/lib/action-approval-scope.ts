@@ -96,7 +96,8 @@ export function matchesActionApprovalScope(
   const expiresAt = new Date(candidate.expiresAt);
   if (!Number.isFinite(approvedAt.getTime()) || !Number.isFinite(expiresAt.getTime())) return false;
   if (candidate.policyVersion !== action.policyVersion) return false;
-  if (expectedApprovedAt && approvedAt.getTime() !== expectedApprovedAt.getTime()) return false;
+  if (expectedApprovedAt !== undefined &&
+      (!expectedApprovedAt || approvedAt.getTime() !== expectedApprovedAt.getTime())) return false;
   if (expiresAt.getTime() !== approvedAt.getTime() + ACTION_APPROVAL_TTL_MS) return false;
   if (now.getTime() >= expiresAt.getTime() || now.getTime() < approvedAt.getTime()) return false;
 
