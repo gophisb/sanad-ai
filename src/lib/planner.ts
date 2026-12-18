@@ -109,17 +109,17 @@ const CLARIFY_NOTE =
 /** Detect explicit negation so keywords do not turn a refusal into an action. */
 function hasNegatedWebIntent(command: string): boolean {
   return (
-    /(?:^|\\s)(?:لا|لم|لن)\\s+(?:ابحث|تبحث|اتصل|تتصل|استخدم|تستخدم)(?:\\s|$).*(?:انترنت|ويب|جوجل|غوغل)/u.test(command) ||
-    /(?:^|\\s)(?:بدون|دون)\\s+.*(?:انترنت|ويب)(?:\\s|$)/u.test(command)
+    /(?:^|\s)(?:لا|لم|لن)\s+(?:ابحث|تبحث|اتصل|تتصل|استخدم|تستخدم)(?:\s|$).*(?:انترنت|ويب|جوجل|غوغل)/u.test(command) ||
+    /(?:^|\s)(?:بدون|دون)\s+.*(?:انترنت|ويب)(?:\s|$)/u.test(command)
   );
 }
 
 function hasNegatedMemorySave(command: string): boolean {
-  return /(?:^|\\s)(?:لا|لم|لن)\\s+(?:تحفظ|احفظ|تسجل|سجل|تخزن|خزن)(?:\\s|$)/u.test(command);
+  return /(?:^|\s)(?:لا|لم|لن)\s+(?:تحفظ|احفظ|تسجل|سجل|تخزن|خزن)(?:\s|$)/u.test(command);
 }
 
 function hasNegatedMailRead(command: string): boolean {
-  return /(?:^|\\s)(?:لا|لم|لن)\\s+(?:تقرا|اقرا|تفتح|افتح)(?:\\s|$).*(?:بريد|رسائل|ايميل|صندوق)/u.test(command);
+  return /(?:^|\s)(?:لا|لم|لن)\s+(?:تقرا|اقرا|تفتح|افتح)(?:\s|$).*(?:بريد|رسائل|ايميل|صندوق)/u.test(command);
 }
 
 function requestsMailSend(command: string): boolean {
