@@ -20,6 +20,7 @@ export const workspaceList: ToolSpec = {
   section: "none",
   requiresEnabled: ["local_read"],
   inputs: [],
+  retrySafety: "safe_retry",
   async run(_input, ctx) {
     if (!ctx.policy.local_read.enabled) {
       return { ok: false, summary: "القراءة المحلية معطّلة في السياسة.", error: "local_read disabled" };
@@ -50,6 +51,7 @@ export const fileRead: ToolSpec = {
   risk: "sensitive",
   section: "local_read",
   inputs: ["path"],
+  retrySafety: "safe_retry",
   async run(input, ctx) {
     const rel = asString(input.path);
     if (!ctx.policy.local_read.enabled) {
@@ -260,6 +262,7 @@ export const projectAudit: ToolSpec = {
   section: "project_inspect",
   alsoRequires: ["local_read"],
   inputs: [],
+  retrySafety: "safe_retry",
   async run(_input, ctx) {
     if (!ctx.policy.local_read.enabled || !ctx.policy.project_inspect.enabled) {
       return {
