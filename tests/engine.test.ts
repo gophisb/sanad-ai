@@ -280,6 +280,7 @@ describe("engine — approvals", () => {
       policyVersion: (await getPolicy()).version,
     });
     expect(typeof scope.digest).toBe("string");
+    expect(scope.actionDigest).toBe(waiting!.steps[0].approvalPreviewDigest);
     expect(typeof scope.approvedAt).toBe("string");
     expect(typeof scope.expiresAt).toBe("string");
     expect(scope).not.toHaveProperty("input");
