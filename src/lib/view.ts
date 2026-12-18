@@ -69,6 +69,7 @@ export type MemoryJson = {
   validFrom?: string;
   validUntil?: string | null;
   redacted?: boolean;
+  supersededBy?: number | null;
   createdAt: string;
 };
 
