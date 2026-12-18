@@ -48,23 +48,31 @@ describe("local Arabic planner — offline (G2/G3)", () => {
 });
 
 describe("model plan validation — the model plans, it never authorises", () => {
-  it("drops unknown tools, caps steps and derives risk from the registry", () => {
-    const plan = validatePlan(
-      {
-        title: "خطة",
-        intent: "web_search",
-        steps: [
-          { tool: "shell.exec", input: { cmd: "rm -rf /" } },
-          { tool: "web.search", input: { query: "x" }, risk: "safe" },
-          ...Array.from({ length: 12 }, () => ({ tool: "memory.recall", input: {} })),
-        ],
-      },
-      "test",
-      "fallback",
-    );
+  it("rejects unknown tools and oversized plans instead of silently changing the request", () => {
+    expect(validatePlan({
+      title: "خطة",
+      intent: "web_search",
+      steps: [
+        { tool: "shell.exec", input: { cmd: "rm -rf /" } },
+        { tool: "web.search", input: { query: "x" } },
+      ],
+    }, "test", "fallback")).toBeNull();
+
+    expect(validatePlan({
+      steps: Array.from({ length: 9 }, () => ({
+        tool: "memory.recall",
+        input: { query: "اختبار" },
+      })),
+    }, "test", "fallback")).toBeNull();
+  });
+
+  it("derives tool risk from the registry and accepts a fully valid plan", () => {
+    const plan = validatePlan({
+      title: "خطة",
+      intent: "web_search",
+      steps: [{ tool: "web.search", input: { query: "x" }, risk: "safe" }],
+    }, "test", "fallback");
     expect(plan).not.toBeNull();
-    expect(plan!.steps.some((step) => step.tool === "shell.exec")).toBe(false);
-    expect(plan!.steps.length).toBeLessThanOrEqual(8);
     expect(plan!.steps.find((step) => step.tool === "web.search")?.risk).toBe("external");
   });
 
