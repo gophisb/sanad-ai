@@ -130,6 +130,32 @@ describe("model plan validation — the model plans, it never authorises", () =>
     expect(plan!.steps.find((step) => step.tool === "web.search")?.risk).toBe("external");
   });
 
+  it.each([
+    ["لا تبحث في الإنترنت عن ثغرات", "web.search"],
+    ["بدون إنترنت حلل ملف المبيعات", "web.search"],
+    ["لا تسجل معلومة: لا أريد حفظها", "memory.save"],
+    ["لا تقرأ البريد الآن", "mail.read"],
+    ["أرسل تقريراً بالبريد", "mail.read"],
+  ])("rejects a model plan that violates the owner's explicit constraint: %s", (command, forbiddenTool) => {
+    const raw = {
+      title: "خطة",
+      intent: "general",
+      steps: [{ tool: forbiddenTool, input:
+        forbiddenTool === "web.search" ? { query: "x" } :
+        forbiddenTool === "memory.save" ? { content: "x" } :
+        { path: "workspace/emails.json", query: "", limit: 5 },
+      }],
+    };
+    expect(validatePlan(raw, "test", "fallback", command)).toBeNull();
+  });
+
+  it("rejects model output with an intent outside the declared contract", () => {
+    expect(validatePlan({
+      intent: "grant_admin_access",
+      steps: [{ tool: "workspace.list", input: {} }],
+    }, "test", "fallback", "اعرض الملفات")).toBeNull();
+  });
+
   it("returns null when nothing valid remains", () => {
     expect(validatePlan({ steps: [{ tool: "shell.exec" }] }, "test", "x")).toBeNull();
     expect(validatePlan("not json", "test", "x")).toBeNull();
