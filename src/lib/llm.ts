@@ -288,20 +288,20 @@ function violatesExplicitCommandConstraints(command: string, tools: string[]): b
   const hasTool = (name: string) => tools.includes(name);
 
   const forbidsInternet =
-    has(/(?:^|\\s)(?:لا|لم|لن)\\s+(?:تستخدم|استخدم|تتصل|اتصل|تبحث|ابحث)(?:\\s+في)?\\s+(?:ال)?انترنت/u) ||
-    has(/^(?:بدون|دون)\\s+(?:(?:اتصال|استخدام)\\s+)?(?:بال)?(?:ال)?انترنت(?:\\s|$)/u);
+    has(/(?:^|\s)(?:لا|لم|لن)\s+(?:تستخدم|استخدم|تتصل|اتصل|تبحث|ابحث)(?:\s+في)?\s+(?:ال)?انترنت/u) ||
+    has(/^(?:بدون|دون)\s+(?:(?:اتصال|استخدام)\s+)?(?:بال)?(?:ال)?انترنت(?:\s|$)/u);
   if (forbidsInternet && hasTool("web.search")) return true;
 
   const forbidsMemorySave =
-    has(/(?:^|\\s)(?:لا|لم|لن)\\s+(?:تحفظ|احفظ|تسجل|سجل|تخزن|خزن)(?:\\s|$)/u);
+    has(/(?:^|\s)(?:لا|لم|لن)\s+(?:تحفظ|احفظ|تسجل|سجل|تخزن|خزن)(?:\s|$)/u);
   if (forbidsMemorySave && hasTool("memory.save")) return true;
 
   const forbidsMailRead =
-    has(/(?:^|\\s)(?:لا|لم|لن)\\s+(?:تقرا|اقرا|تفتح|افتح)(?:\\s|$).*(?:بريد|رسائل|ايميل|صندوق)/u);
+    has(/(?:^|\s)(?:لا|لم|لن)\s+(?:تقرا|اقرا|تفتح|افتح)(?:\s|$).*(?:بريد|رسائل|ايميل|صندوق)/u);
   if (forbidsMailRead && hasTool("mail.read")) return true;
 
   const requestsMailSend =
-    has(/(?:^|\\s)(?:ارسل|ترسل|ارسال|ابعث|بعث)(?:\\s|$)/u) &&
+    has(/(?:^|\s)(?:ارسل|ترسل|ارسال|ابعث|بعث)(?:\s|$)/u) &&
     has(/(?:بريد|رسائل|رساله|ايميل|ايميلات|صندوق|mail|inbox|email)/u);
   if (requestsMailSend && hasTool("mail.read")) return true;
 
