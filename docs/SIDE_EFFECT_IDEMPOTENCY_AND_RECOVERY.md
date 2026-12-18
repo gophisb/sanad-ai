@@ -52,7 +52,7 @@ The step attempt counter is preserved when the owner retries a failed step. Afte
 6. If no prior effect is observable, the original action may execute using the same execution identity.
 7. Tools declaring `manual_only` cannot be replayed on retry. Read-only tools retain the ordinary safe-retry path.
 
-The engine records recovery-check start/completion events without recording raw action inputs.
+The engine records recovery-check start/completion events without recording raw action inputs. `file.write` also uses exclusive-create (`O_EXCL`) on retry after an absence result, preventing a newly appearing target from being silently truncated between reconciliation and creation.
 
 ## 4. Failure windows and limits
 
@@ -83,3 +83,7 @@ The automated tests simulate an interruption after the durable effect but before
 - Execution keys remain stable while fingerprints change when action input changes.
 
 Passing these tests proves the covered synthetic paths only. It is not a production crash test or an independent security review.
+
+## 7. Retry classification invariant
+
+The retry policy is mandatory on the shared `ToolSpec` contract. All 13 registered tools declare a value. The three durable write tools use `reconcile_first`; read-only tools use `safe_retry`. A registry-level test checks that every tool is classified and that every `reconcile_first` tool provides a reconciliation implementation. The engine's retry branch fails closed for any value other than the two explicitly permitted retry paths.
