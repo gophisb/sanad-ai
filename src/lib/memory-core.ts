@@ -17,26 +17,28 @@ export type MemoryCandidateCheck =
   | { ok: true; content: string }
   | { ok: false; reason: string };
 
-/**
- * Reject likely credentials before they can enter durable memory.
- * This is deliberately conservative and is not a general-purpose DLP system.
- */
+const SECRET_PATTERNS = [
+  /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/i,
+  /\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|secret)\s*[:=]\s*["']?[^\s"']{8,}/i,
+  /\bBearer\s+[A-Za-z0-9._~+\/-]{12,}/i,
+  /\bsk-[A-Za-z0-9_-]{16,}\b/i,
+  /\bgh[pousr]_[A-Za-z0-9]{20,}\b/i,
+  /\bAKIA[0-9A-Z]{16}\b/i,
+  /\bxox[baprs]-[A-Za-z0-9-]{16,}\b/i,
+];
+
+/** Conservative credential-pattern screen; not a general-purpose DLP system. */
+export function containsLikelySecret(value: string): boolean {
+  return SECRET_PATTERNS.some((pattern) => pattern.test(value));
+}
+
+/** Reject likely credentials before they can enter durable memory. */
 export function validateMemoryContent(value: unknown): MemoryCandidateCheck {
   if (typeof value !== "string") return { ok: false, reason: "محتوى الذاكرة غير صالح." };
   const content = value.trim();
   if (content.length < 3) return { ok: false, reason: "المحتوى قصير جداً للحفظ." };
   if (content.length > 4000) return { ok: false, reason: "المحتوى أطول من الحد المسموح (4000 حرف)." };
-
-  const secretPatterns = [
-    /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/i,
-    /\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|secret)\s*[:=]\s*["']?[^\s"']{8,}/i,
-    /\bBearer\s+[A-Za-z0-9._~+\/-]{12,}/i,
-    /\bsk-[A-Za-z0-9_-]{16,}\b/i,
-    /\bgh[pousr]_[A-Za-z0-9]{20,}\b/i,
-    /\bAKIA[0-9A-Z]{16}\b/i,
-    /\bxox[baprs]-[A-Za-z0-9-]{16,}\b/i,
-  ];
-  if (secretPatterns.some((pattern) => pattern.test(content))) {
+  if (containsLikelySecret(content)) {
     return { ok: false, reason: "يبدو أن المحتوى يتضمن سراً أو بيانات اعتماد؛ رُفض حفظه." };
   }
   return { ok: true, content };
