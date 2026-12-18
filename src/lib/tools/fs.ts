@@ -127,7 +127,7 @@ export const fileWrite: ToolSpec = {
       return {
         ok: true,
         summary: `تمت مطابقة الملف \`${scoped.rel}\` مع المحتوى المطلوب؛ لم تُكرر الكتابة.`,
-        data: { path: scoped.rel, bytes: actual.byteLength, lines: content.split("\\n").length, sha256: actualHash },
+        data: { path: scoped.rel, bytes: actual.byteLength, lines: content.split("\n").length, sha256: actualHash },
       };
     } catch {
       return { ok: false, summary: "تعذّرت قراءة الملف للتحقق من أثر الكتابة؛ أُوقفت الإعادة.", error: "file reconciliation read failed" };
