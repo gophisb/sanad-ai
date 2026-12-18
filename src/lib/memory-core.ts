@@ -65,6 +65,7 @@ export type MemorySearchRow = {
   importance?: number;
   sourceType?: string;
   verificationStatus?: string;
+  validFrom?: Date | string | null;
   validUntil?: Date | string | null;
   supersededBy?: number | null;
 };
@@ -78,6 +79,10 @@ export function rankMemoryRows<T extends MemorySearchRow>(
   return rows
     .filter((row) => {
       if (row.supersededBy !== null && row.supersededBy !== undefined) return false;
+      if (row.validFrom) {
+        const start = row.validFrom instanceof Date ? row.validFrom : new Date(row.validFrom);
+        if (!Number.isNaN(start.getTime()) && start > now) return false;
+      }
       if (row.validUntil) {
         const expiry = row.validUntil instanceof Date ? row.validUntil : new Date(row.validUntil);
         if (!Number.isNaN(expiry.getTime()) && expiry <= now) return false;
