@@ -67,7 +67,8 @@ export async function POST(request: Request) {
 
     const rationale = asString(body.rationale).trim().slice(0, 1000) || old.rationale || null;
     const projectKey = asString(body.projectKey, old.projectKey ?? "").trim().slice(0, 120) || null;
-    const tags = asStringArray(body.tags).map((tag) => tag.trim().slice(0, 40)).filter(Boolean).slice(0, 8);
+    const requestedTags = asStringArray(body.tags).map((tag) => tag.trim().slice(0, 40)).filter(Boolean).slice(0, 8);
+    const tags = requestedTags.length ? requestedTags : old.tags;
     if ([...tags, rationale ?? "", projectKey ?? ""].some(containsLikelySecret)) {
       return Response.json({ ok: false, error: "رُفض الاستبدال لأن أحد حقول المصدر أو الوسوم يشبه بيانات اعتماد سرية." }, { status: 400 });
     }
