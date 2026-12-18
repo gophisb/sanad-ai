@@ -14,6 +14,25 @@ export const memorySave: ToolSpec = {
   risk: "sensitive",
   section: "memory_write",
   inputs: ["content", "kind", "tags"],
+  retrySafety: "reconcile_first",
+  async reconcile(_input, ctx) {
+    const [row] = await db.select().from(memories)
+      .where(eq(memories.idempotencyKey, ctx.executionKey)).limit(1);
+    if (!row) return null;
+    if (row.actionFingerprint !== ctx.executionFingerprint || row.sourceTaskId !== ctx.taskId) {
+      return { ok: false, summary: "عُثر على أثر ذاكرة سابق بهوية أو محتوى مختلف؛ أُوقفت الإعادة منعاً للتكرار.", error: "memory idempotency conflict" };
+    }
+    return {
+      ok: true,
+      summary: `تمت مطابقة أثر الحفظ السابق في الذاكرة (#${row.id}) دون إنشاء نسخة جديدة.`,
+      data: {
+        memoryId: row.id,
+        kind: row.kind,
+        tags: row.tags,
+        contentHash: crypto.createHash("sha256").update(row.content, "utf8").digest("hex"),
+      },
+    };
+  },
   async run(input, ctx) {
     if (!ctx.policy.memory_write.enabled) {
       return { ok: false, summary: "الكتابة في الذاكرة معطّلة في السياسة.", error: "memory_write disabled" };
@@ -32,23 +51,39 @@ export const memorySave: ToolSpec = {
         severity: "notice",
         detail: { source: "agent_tool", taskId: ctx.taskId, kind, tags, contentLength: Math.min(content.length, 4000) },
       });
-      const [row] = await db
+      const [inserted] = await db
         .insert(memories)
-        .values({ kind, content: content.slice(0, 4000), tags, sourceTaskId: ctx.taskId })
+        .values({
+          kind,
+          content: content.slice(0, 4000),
+          tags,
+          sourceTaskId: ctx.taskId,
+          idempotencyKey: ctx.executionKey,
+          actionFingerprint: ctx.executionFingerprint,
+        })
+        .onConflictDoNothing({ target: memories.idempotencyKey })
         .returning({ id: memories.id });
-      await logEvent("MEMORY_SAVED_BY_AGENT", {
-        actor: "owner",
-        severity: "notice",
-        detail: { id: row?.id ?? null, sourceTaskId: ctx.taskId, kind, tags },
-      });
+      const [row] = inserted
+        ? await db.select().from(memories).where(eq(memories.id, inserted.id)).limit(1)
+        : await db.select().from(memories).where(eq(memories.idempotencyKey, ctx.executionKey)).limit(1);
+      if (!row || row.actionFingerprint !== ctx.executionFingerprint || row.sourceTaskId !== ctx.taskId) {
+        return { ok: false, summary: "تعارضت هوية حفظ الذاكرة مع أثر موجود؛ لم تُنشأ نسخة ثانية.", error: "memory idempotency conflict" };
+      }
+      if (inserted) {
+        await logEvent("MEMORY_SAVED_BY_AGENT", {
+          actor: "owner",
+          severity: "notice",
+          detail: { id: row.id, sourceTaskId: ctx.taskId, kind, tags },
+        });
+      }
       return {
         ok: true,
-        summary: `تم حفظ المعلومة في الذاكرة (#${row?.id ?? "?"}).`,
+        summary: `تم حفظ المعلومة في الذاكرة (#${row.id}).`,
         data: {
-          memoryId: row?.id ?? null,
-          kind,
-          tags,
-          contentHash: crypto.createHash("sha256").update(content.slice(0, 4000), "utf8").digest("hex"),
+          memoryId: row.id,
+          kind: row.kind,
+          tags: row.tags,
+          contentHash: crypto.createHash("sha256").update(row.content, "utf8").digest("hex"),
         },
       };
     } catch (error) {
