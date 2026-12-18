@@ -12,11 +12,17 @@ describe("conversation routing", () => {
     expect(isConversationalRequest("ما عاصمة الجزائر؟")).toBe(true);
     expect(isConversationalRequest("هل تستطيع قراءة رسائل البريد؟")).toBe(true);
     expect(isConversationalRequest("ما معنى البريد الإلكتروني؟")).toBe(true);
+    expect(isConversationalRequest("بريد")).toBe(true);
+    expect(isConversationalRequest("رسائل البريد")).toBe(true);
+    expect(isConversationalRequest("مبيعات")).toBe(true);
+    expect(isConversationalRequest("بيانات")).toBe(true);
     expect(isConversationalRequest("ماذا تعرف عن الذكاء الاصطناعي؟")).toBe(true);
   });
 
   it("keeps explicit operational requests on the task engine", () => {
     expect(isConversationalRequest("اقرأ رسائل البريد ولخّصها في تقرير")).toBe(false);
+    expect(isConversationalRequest("افتح صندوق الوارد")).toBe(false);
+    expect(isConversationalRequest("حلل بيانات الموظفين")).toBe(false);
     expect(isConversationalRequest("ما آخر الإيميلات؟")).toBe(false);
     expect(isConversationalRequest("ماذا تعرف عني؟")).toBe(false);
     expect(isConversationalRequest("حلّل ملف المبيعات وأنشئ تقريراً")).toBe(false);
