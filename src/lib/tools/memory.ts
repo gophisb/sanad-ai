@@ -129,6 +129,7 @@ export const memoryRecall: ToolSpec = {
   risk: "sensitive",
   section: "memory_read",
   inputs: ["query", "limit"],
+  retrySafety: "safe_retry",
   async run(input, ctx) {
     if (!ctx.policy.memory_read.enabled) {
       return { ok: false, summary: "استرجاع الذاكرة معطّل في السياسة.", error: "memory_read disabled" };
