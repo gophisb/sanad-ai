@@ -44,7 +44,7 @@ function StepCard({
 }: {
   step: StepJson;
   busy: string | null;
-  onApprove: (stepId: number, decision: "granted" | "denied") => void;
+  onApprove: (stepId: number, decision: "granted" | "denied", actionDigest?: string | null) => void;
 }) {
   const markdown = typeof step.result?.data?.markdown === "string" ? step.result.data.markdown : "";
   return (
@@ -137,7 +137,7 @@ function StepCard({
           <button
             type="button"
             disabled={busy !== null}
-            onClick={() => onApprove(step.id, "granted")}
+            onClick={() => onApprove(step.id, "granted", step.approvalPreviewDigest ?? null)}
             className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
           >
             {busy === `approve-${step.id}` ? "جارٍ التنفيذ…" : "أوافق على التنفيذ"}
@@ -238,8 +238,14 @@ export default function TaskPanel({
             key={step.id}
             step={step}
             busy={busy}
-            onApprove={(stepId, decision) =>
-              post({ action: "approve", stepId, decision, ...(step.tool === "web.search" ? { expectedExternal: { provider: step.approvalDestination?.provider, host: step.approvalDestination?.host } } : {}) }, `approve-${stepId}`)
+            onApprove={(stepId, decision, actionDigest) =>
+              post({
+                action: "approve",
+                stepId,
+                decision,
+                ...(decision === "granted" ? { expectedActionDigest: actionDigest ?? "" } : {}),
+                ...(step.tool === "web.search" ? { expectedExternal: { provider: step.approvalDestination?.provider, host: step.approvalDestination?.host } } : {}),
+              }, `approve-${stepId}`)
             }
           />
         ))}
