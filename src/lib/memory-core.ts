@@ -105,3 +105,25 @@ export function rankMemoryRows<T extends MemorySearchRow>(
     .sort((a, b) => b.score - a.score || b.row.id - a.row.id)
     .map(({ row }) => row);
 }
+
+export function sanitizeMemoryForDisplay<T extends {
+  content: string;
+  tags?: string[] | null;
+  rationale?: string | null;
+  projectKey?: string | null;
+  securityClass?: string | null;
+}>(row: T): T & { redacted: boolean } {
+  const metadata = [row.rationale ?? "", row.projectKey ?? "", ...(row.tags ?? [])].join(" ");
+  const unsafe = !["public", "internal"].includes(row.securityClass ?? "") ||
+    containsLikelySecret(row.content) ||
+    containsLikelySecret(metadata);
+  if (!unsafe) return { ...row, redacted: false };
+  return {
+    ...row,
+    content: "[محتوى محجوب لاحتمال احتوائه على بيانات اعتماد أو معلومات غير مصرح بعرضها]",
+    tags: [] as T["tags"],
+    rationale: null as T["rationale"],
+    projectKey: null as T["projectKey"],
+    redacted: true,
+  };
+}
