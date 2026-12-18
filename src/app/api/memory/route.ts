@@ -4,7 +4,7 @@ import { memories } from "@/db/schema";
 import { desc, eq } from "drizzle-orm";
 import { logEvent, logEventStrict } from "@/lib/audit";
 import { getPolicy } from "@/lib/policy";
-import { containsLikelySecret, validateMemoryContent } from "@/lib/memory-core";
+import { containsLikelySecret, sanitizeMemoryForDisplay, validateMemoryContent } from "@/lib/memory-core";
 import { asString, asStringArray } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +12,8 @@ export const dynamic = "force-dynamic";
 const KINDS = new Set(["fact", "preference", "project", "note", "decision", "procedure", "episode"]);
 
 async function listMemories() {
-  return db.select().from(memories).orderBy(desc(memories.pinned), desc(memories.importance), desc(memories.id)).limit(200);
+  const rows = await db.select().from(memories).orderBy(desc(memories.pinned), desc(memories.importance), desc(memories.id)).limit(200);
+  return rows.map(sanitizeMemoryForDisplay);
 }
 
 function deniedPolicy() {
