@@ -21,7 +21,7 @@ _الإصدار 1.2.0 — بعد الدفعة الثانية (انظر `BATCH2_E
 | المزوّد الخارجي | ⚠️ | جاهز؛ غير مختبر بمفتاح حقيقي |
 | مسار Android/Termux | ⚠️ | موثّق في `INSTALL.md`؛ غير مختبر على جهاز فعلي |
 
-## 2. الاختبارات (183 — CI run #389)
+## 2. الاختبارات (184 — CI pending for latest changes)
 
 | الملف | المجال | العدد |
 | --- | --- | --- |
@@ -34,11 +34,11 @@ _الإصدار 1.2.0 — بعد الدفعة الثانية (انظر `BATCH2_E
 | `tests/action-approval-scope.test.ts` | بصمة الفعل، صلاحية الموافقة، الوجهة، ومطابقة المدخلات | 10 |
 | `tests/external-approval-scope.test.ts` | ربط موافقة البحث بالوجهة والطلب | 7 |
 | `tests/task-state-machine.test.ts` | انتقالات حالة المهمة | 5 |
-| `tests/tool-input-contracts.test.ts` | عقود مدخلات الأدوات | 5 |
+| `tests/tool-input-contracts.test.ts` | عقود مدخلات الأدوات وسياسة إعادة المحاولة | 6 |
 | `tests/tool-verification.test.ts` | التحقق بعد الأثر | 3 |
 | `tests/approval.test.ts` | تحليل قرار موافقة المالك | 11 |\n| `tests/execution-idempotency.test.ts` | ثبات هوية التنفيذ وتغير بصمة الفعل | 3 |
 
-التشغيل: `npx vitest run` (قاعدة `commander_test` معزولة). آخر إثبات CI: 13 ملف اختبار، 183 اختباراً ناجحاً على commit `dd06a2d` (run #389).
+التشغيل: `npx vitest run` (قاعدة `commander_test` معزولة). آخر إثبات قبل دفعة سياسة إعادة المحاولة: 13 ملف اختبار، 183 اختباراً ناجحاً على commit `d28afaf` (run #391). أضيف اختبار تصنيف إلزامي واحد؛ نتيجة CI للنسخة الحالية قيد التحقق. التفاصيل في `SIDE_EFFECT_IDEMPOTENCY_AND_RECOVERY.md`.
 
 ## 3. غير موجود (مقصود أو مؤجّل)
 
