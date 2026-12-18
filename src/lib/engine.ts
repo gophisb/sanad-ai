@@ -720,7 +720,7 @@ export async function decideApproval(
       return { ok: false as const, error: "تعذّر إنشاء بصمة موافقة آمنة لهذا الفعل." };
     }
 
-    let externalApproval: Record<string, string> | undefined;
+    let externalApproval: { provider: string; host: string; requestDigest: string; approvedAt: string } | undefined;
     if (lockedStep.tool === "web.search") {
       const destination = installedSearchConsentInfo();
       const input = validated.input;
