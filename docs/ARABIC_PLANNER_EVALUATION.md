@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This benchmark is a small, deterministic regression baseline for SANAD's Arabic planner. It checks whether representative Arabic requests produce the expected intent, include required tools, avoid explicitly forbidden tools, ask for clarification when a target is ambiguous or unsupported, and emit inputs accepted by the registered tool contracts.
+This benchmark is a small, deterministic regression baseline for SANAD's Arabic planner. It checks whether representative Arabic requests produce the expected intent, include required tools, avoid explicitly forbidden tools, ask for clarification when a target is ambiguous or unsupported, emit inputs accepted by the registered tool contracts, and keep the declared intent consistent with the core action tools.
 
 It is not a general Arabic language benchmark, a security certification, or evidence that a language model understands every dialect or phrasing.
 
@@ -12,7 +12,7 @@ It is not a general Arabic language benchmark, a security certification, or evid
 - Cases: 17
 - Execution: local Vitest test suite; no model provider or network request is needed.
 - Scope: data analysis and comparison, ambiguous targets, web search, offline constraints, memory save/recall and negation-only no-op behavior, mail read/negation/unsupported send, file search, task history, and project audit.
-- Each case checks intent, required and forbidden tools, expected data-file path where applicable, clarification where required, and tool-input contract validity.
+- Each case checks intent, required and forbidden tools, expected data-file path where applicable, clarification where required, tool-input contract validity, and intent-to-tool consistency.
 
 ## Metrics for future provider comparisons
 
