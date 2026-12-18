@@ -9,9 +9,9 @@ It is not a general Arabic language benchmark, a security certification, or evid
 ## Current baseline
 
 - Dataset: `tests/planner-evaluation.test.ts`
-- Cases: 16
+- Cases: 17
 - Execution: local Vitest test suite; no model provider or network request is needed.
-- Scope: data analysis and comparison, ambiguous targets, web search, offline constraints, memory save/recall and negation, mail read/negation/unsupported send, file search, task history, and project audit.
+- Scope: data analysis and comparison, ambiguous targets, web search, offline constraints, memory save/recall and negation-only no-op behavior, mail read/negation/unsupported send, file search, task history, and project audit.
 - Each case checks intent, required and forbidden tools, expected data-file path where applicable, clarification where required, and tool-input contract validity.
 
 ## Metrics for future provider comparisons
