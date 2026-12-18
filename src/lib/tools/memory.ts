@@ -36,9 +36,13 @@ export const memorySave: ToolSpec = {
       return { ok: false, summary: "رُفض الحفظ لأن أحد حقول المصدر أو الوسوم يشبه بيانات اعتماد سرية.", error: "memory_metadata_rejected" };
     }
     const now = new Date();
-    const validFrom = optionalDate(input.validFrom) ?? now;
+    const validFromParsed = optionalDate(input.validFrom);
     const validUntil = optionalDate(input.validUntil);
-    if (validUntil === undefined || validFrom === undefined || (validUntil && validUntil <= validFrom)) {
+    if (validFromParsed === undefined || validUntil === undefined) {
+      return { ok: false, summary: "الفترة الزمنية للذكرى غير صالحة.", error: "invalid_memory_dates" };
+    }
+    const validFrom = validFromParsed ?? now;
+    if (validUntil && validUntil <= validFrom) {
       return { ok: false, summary: "الفترة الزمنية للذكرى غير صالحة.", error: "invalid_memory_dates" };
     }
 
