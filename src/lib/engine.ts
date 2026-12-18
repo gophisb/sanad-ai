@@ -509,6 +509,7 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
     }
 
     let approvalDetail: Record<string, unknown> = {};
+    const executionDestination = spec.name === "web.search" ? installedSearchConsentInfo() : null;
     const approvalRequiredNow = executionGate.decision === "require_approval";
     if (approvalRequiredNow && executionStep.approvalStatus !== "granted") {
       await db.update(taskSteps)
@@ -538,6 +539,9 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
           tool: spec.name,
           input: executionInput,
           policyVersion: executionPolicy.version,
+          ...(executionDestination
+            ? { externalDestination: { provider: executionDestination.name, host: executionDestination.host } }
+            : {}),
         },
         new Date(),
         executionStep.approvedAt,
@@ -563,7 +567,7 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
         throw new Error("لا توجد موافقة مالك موثقة لهذه العملية الخارجية.");
       }
       const approvedExternal = asRecord(approvalDetail.externalApproval);
-      const destination = installedSearchConsentInfo();
+      const destination = executionDestination;
       const requestDigest = searchRequestDigest(
         asString(executionInput.query).trim(),
         Math.min(Math.max(asNumber(executionInput.limit, 5), 1), 10),
