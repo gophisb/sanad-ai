@@ -70,6 +70,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: "22", cache: "npm" }
       - run: npm ci
+      - run: npx drizzle-kit push --force # disposable app_db service; verifies DATABASE_URL config
       - run: npx tsc --noEmit
       - run: npx vitest run
       - run: npm run build
