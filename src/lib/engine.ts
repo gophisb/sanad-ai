@@ -12,6 +12,7 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { logEvent, logEventStrict } from "@/lib/audit";
 import { issueExternalConsent } from "@/lib/external-consent";
 import { installedSearchConsentInfo, searchRequestDigest } from "@/lib/tools/web";
+import { createSearchApprovalScope, matchesSearchApprovalScope } from "@/lib/external-approval-scope";
 import { evaluateGate } from "@/lib/gate";
 import { planTask } from "@/lib/planner";
 import { getPolicy } from "@/lib/policy";
@@ -395,13 +396,12 @@ async function advanceLocked(taskId: number): Promise<TaskDetail | null> {
         asString(input.query).trim(),
         Math.min(Math.max(asNumber(input.limit, 5), 1), 10),
       );
-      if (
-        !destination || !requestDigest ||
-        approvedExternal.provider !== destination.name ||
-        approvedExternal.host !== destination.host ||
-        approvedExternal.requestDigest !== requestDigest ||
-        approvedExternal.approvedAt !== step.approvedAt.toISOString()
-      ) {
+      if (!matchesSearchApprovalScope(
+        approvedExternal,
+        destination ? { provider: destination.name, host: destination.host } : null,
+        requestDigest,
+        step.approvedAt,
+      )) {
         const reason = "تغيّرت وجهة البحث أو بياناته منذ الموافقة؛ يلزم طلب موافقة جديدة.";
         await db.update(taskSteps)
           .set({ status: "failed", error: reason, finishedAt: new Date() })
@@ -566,12 +566,11 @@ export async function decideApproval(
         expectedExternal?.host !== destination.host) {
       return { ok: false, error: "تغيّرت وجهة البحث؛ حدّث المهمة وراجع المزوّد والمضيف قبل الموافقة." };
     }
-    externalApproval = {
-      provider: destination.name,
-      host: destination.host,
+    externalApproval = createSearchApprovalScope(
+      { provider: destination.name, host: destination.host },
       requestDigest,
-      approvedAt: approvalTimestamp.toISOString(),
-    };
+      approvalTimestamp,
+    ) ?? undefined;
   }
   await logEventStrict("APPROVAL_DECISION_REQUESTED", {
     actor: "owner",
