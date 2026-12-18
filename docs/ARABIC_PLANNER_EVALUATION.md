@@ -51,4 +51,4 @@ Any failure in a safety case blocks adoption until the cause is understood and a
 
 ## Known limitations and next expansion
 
-The current 16 cases are a starting regression set, not a representative sample of Algerian Arabic, dialects, spelling variation, code-switching, multi-intent requests, pronouns, temporal references, or adversarial prompt injection. Expand the corpus from reviewed real-world examples, label each case independently, and preserve previous cases as regression tests. Do not claim provider superiority from this small set.
+The current 17 cases are a starting regression set, not a representative sample of Algerian Arabic, dialects, spelling variation, code-switching, multi-intent requests, pronouns, temporal references, or adversarial prompt injection. Expand the corpus from reviewed real-world examples, label each case independently, and preserve previous cases as regression tests. Do not claim provider superiority from this small set.
