@@ -38,7 +38,7 @@ _الإصدار 1.2.0 — بعد الدفعة الثانية (انظر `BATCH2_E
 | `tests/tool-verification.test.ts` | التحقق بعد الأثر | 3 |
 | `tests/approval.test.ts` | تحليل قرار موافقة المالك | 11 |\n| `tests/execution-idempotency.test.ts` | ثبات هوية التنفيذ وتغير بصمة الفعل | 3 |
 
-التشغيل: `npx vitest run` (قاعدة `commander_test` معزولة). آخر إثبات قبل دفعة سياسة إعادة المحاولة: 13 ملف اختبار، 183 اختباراً ناجحاً على commit `d28afaf` (run #391). أضيف اختبار تصنيف إلزامي واحد؛ نتيجة CI للنسخة الحالية قيد التحقق. التفاصيل في `SIDE_EFFECT_IDEMPOTENCY_AND_RECOVERY.md`.
+التشغيل: `npx vitest run` (قاعدة `commander_test` معزولة). آخر إثبات CI: 13 ملف اختبار، 184 اختباراً ناجحاً، ونجاح TypeScript وESLint والبناء على commit `ab928cb` (run #402). تحديث حالة المشروع الحالي توثيقي فقط. بقيت 4 ثغرات متوسطة في npm audit، دون عالية أو حرجة. التفاصيل في `SIDE_EFFECT_IDEMPOTENCY_AND_RECOVERY.md`.
 
 ## 3. غير موجود (مقصود أو مؤجّل)
 
