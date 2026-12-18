@@ -83,6 +83,7 @@ export function matchesActionApprovalScope(
   scope: unknown,
   action: ApprovedAction,
   now = new Date(),
+  expectedApprovedAt?: Date | null,
 ): boolean {
   if (typeof scope !== "object" || scope === null || Array.isArray(scope)) return false;
   const candidate = scope as Partial<ActionApprovalScope>;
@@ -95,6 +96,7 @@ export function matchesActionApprovalScope(
   const expiresAt = new Date(candidate.expiresAt);
   if (!Number.isFinite(approvedAt.getTime()) || !Number.isFinite(expiresAt.getTime())) return false;
   if (candidate.policyVersion !== action.policyVersion) return false;
+  if (expectedApprovedAt && approvedAt.getTime() !== expectedApprovedAt.getTime()) return false;
   if (expiresAt.getTime() !== approvedAt.getTime() + ACTION_APPROVAL_TTL_MS) return false;
   if (now.getTime() >= expiresAt.getTime() || now.getTime() < approvedAt.getTime()) return false;
 
