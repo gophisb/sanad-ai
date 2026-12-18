@@ -8,6 +8,9 @@ const KIND_LABELS: Record<string, string> = {
   preference: "تفضيل",
   project: "مشروع",
   note: "ملاحظة",
+  decision: "قرار",
+  procedure: "إجراء",
+  episode: "حدث",
 };
 
 export default function MemoryManager({ initial }: { initial: MemoryJson[] }) {
@@ -68,8 +71,13 @@ export default function MemoryManager({ initial }: { initial: MemoryJson[] }) {
                     <p className="text-[11px] text-emerald-300">
                       #{item.id} · {KIND_LABELS[item.kind] ?? item.kind}
                       {item.sourceTaskId ? ` · من مهمة #${item.sourceTaskId}` : ""}
+                      {item.sourceType ? ` · المصدر: ${item.sourceType === "owner_explicit" ? "المالك مباشرة" : item.sourceType === "owner_command" ? "أمر المالك" : item.sourceType === "legacy" ? "سجل قديم غير متحقق" : item.sourceType}` : ""}
+                      {typeof item.confidence === "number" ? ` · الثقة ${item.confidence}%` : ""}
+                      {item.verificationStatus === "owner_confirmed" ? " · مؤكدة من المالك" : item.verificationStatus === "unverified" ? " · غير متحقق منها" : ""}
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-slate-200">{item.content}</p>
+                    {item.projectKey && <p className="mt-1 text-[11px] text-cyan-300">المشروع: {item.projectKey}</p>}
+                    {item.rationale && <p className="mt-1 text-[11px] text-slate-400">السياق/السبب: {item.rationale}</p>}
                     {item.tags.length > 0 && (
                       <p className="mt-1 text-[11px] text-slate-500">
                         وسوم: {item.tags.join("، ")}
