@@ -54,6 +54,11 @@ async function memoriesOf(taskId: number) {
   return db.select().from(memories).where(eq(memories.sourceTaskId, taskId));
 }
 
+async function approveStep(taskId: number, step: TaskDetail["steps"][number]) {
+  if (!step.approvalPreviewDigest) throw new Error(`step ${step.id} has no current approval preview digest`);
+  return decideApproval(taskId, step.id, "granted", undefined, undefined, step.approvalPreviewDigest);
+}
+
 beforeEach(resetState);
 
 describe("engine — gate decisions inside the task lifecycle", () => {
@@ -82,7 +87,7 @@ describe("engine — gate decisions inside the task lifecycle", () => {
     expect(statuses(waiting)).toEqual(["memory.save:awaiting_approval"]);
     expect(await memoriesOf(task.id)).toHaveLength(0);
 
-    const approved = await decideApproval(task.id, waiting!.steps[0].id, "granted");
+    const approved = await approveStep(task.id, waiting!.steps[0]);
     expect(approved.task?.task.status).toBe("done");
     expect(statuses(approved.task)).toEqual(["memory.save:done"]);
     expect(await memoriesOf(task.id)).toHaveLength(1);
@@ -104,7 +109,7 @@ describe("engine — gate decisions inside the task lifecycle", () => {
   it("read-back verifies report and file persistence before task completion", async () => {
     const { task } = await createTask(MAIL);
     const first = await runTask(task.id);
-    const afterRead = await decideApproval(task.id, first!.steps[0].id, "granted");
+    const afterRead = await approveStep(task.id, first!.steps[0]);
     expect(afterRead.task?.steps[1].status).toBe("done");
     expect(afterRead.task?.steps[2].status).toBe("awaiting_approval");
     const reportStep = afterRead.task!.steps[1];
@@ -114,7 +119,7 @@ describe("engine — gate decisions inside the task lifecycle", () => {
     expect(writeStep.input?.content).toBe(reportData?.markdown);
     expect(typeof writeStep.input?.content).toBe("string");
 
-    const final = await decideApproval(task.id, afterRead.task!.steps[2].id, "granted");
+    const final = await approveStep(task.id, afterRead.task!.steps[2]);
     expect(final.task?.task.status).toBe("done");
 
     const events = await db
@@ -209,16 +214,24 @@ describe("engine — approvals", () => {
   it("an approval is single-use: a retried step asks again", async () => {
     const { task } = await createTask(MAIL);
     const first = await runTask(task.id);
-    await decideApproval(task.id, first!.steps[0].id, "granted");
+    await approveStep(task.id, first!.steps[0]);
     const middle = await mustDetail(task.id);
     const writeStep = middle.steps[2];
     expect(writeStep.status).toBe("awaiting_approval");
 
+    const displayedDigest = writeStep.approvalPreviewDigest;
     await db
       .update(taskSteps)
       .set({ input: { path: "../../escape.md" } })
       .where(eq(taskSteps.id, writeStep.id));
-    const granted = await decideApproval(task.id, writeStep.id, "granted");
+    const staleApproval = await decideApproval(
+      task.id, writeStep.id, "granted", undefined, undefined, displayedDigest ?? undefined,
+    );
+    expect(staleApproval.ok).toBe(false);
+    expect((await mustDetail(task.id)).steps[2].status).toBe("awaiting_approval");
+
+    const refreshed = await mustDetail(task.id);
+    const granted = await approveStep(task.id, refreshed.steps[2]);
     expect(granted.task?.steps[2].status).toBe("failed");
 
     const retried = await applyTaskAction(task.id, "retry");
@@ -230,9 +243,10 @@ describe("engine — approvals", () => {
     const { task } = await createTask(MAIL);
     const first = await runTask(task.id);
     const stepId = first!.steps[0].id;
+    const digest = first!.steps[0].approvalPreviewDigest;
     const results = await Promise.all([
-      decideApproval(task.id, stepId, "granted"),
-      decideApproval(task.id, stepId, "granted"),
+      decideApproval(task.id, stepId, "granted", undefined, undefined, digest ?? undefined),
+      decideApproval(task.id, stepId, "granted", undefined, undefined, digest ?? undefined),
     ]);
     expect(results.filter((result) => result.ok)).toHaveLength(1);
     const grants = await db
@@ -251,7 +265,7 @@ describe("engine — approvals", () => {
     const { task } = await createTask("احفظ معلومة: موافقة مرتبطة بالفعل");
     const waiting = await runTask(task.id);
     const stepId = waiting!.steps[0].id;
-    const approved = await decideApproval(task.id, stepId, "granted");
+    const approved = await approveStep(task.id, waiting!.steps[0]);
     expect(approved.ok).toBe(true);
 
     const [grant] = await db.select().from(auditEvents).where(
@@ -317,9 +331,10 @@ describe("engine — concurrency (CB-2)", () => {
     const { task } = await createTask("احفظ معلومة: اختبار التزامن");
     const waiting = await runTask(task.id);
     const stepId = waiting!.steps[0].id;
+    const digest = waiting!.steps[0].approvalPreviewDigest;
     const approvals = await Promise.all([
-      decideApproval(task.id, stepId, "granted"),
-      decideApproval(task.id, stepId, "granted"),
+      decideApproval(task.id, stepId, "granted", undefined, undefined, digest ?? undefined),
+      decideApproval(task.id, stepId, "granted", undefined, undefined, digest ?? undefined),
     ]);
     expect(approvals.filter((result) => result.ok)).toHaveLength(1);
     expect(await memoriesOf(task.id)).toHaveLength(1);
@@ -349,7 +364,7 @@ describe("engine — durability & recovery (G5)", () => {
     const retried = await applyTaskAction(task.id, "retry");
     expect(retried.task?.task.status).toBe("awaiting_approval");
     expect(await memoriesOf(task.id)).toHaveLength(0);
-    const reapproved = await decideApproval(task.id, retried.task!.steps[0].id, "granted");
+    const reapproved = await approveStep(task.id, retried.task!.steps[0]);
     expect(reapproved.task?.task.status).toBe("done");
     expect(await memoriesOf(task.id)).toHaveLength(1);
   });
@@ -360,7 +375,7 @@ describe("engine — durability & recovery (G5)", () => {
     const again = await runTask(task.id);
     expect(statuses(again)).toEqual(MAIL_WAITING);
 
-    const granted = await decideApproval(task.id, again!.steps[0].id, "granted");
+    const granted = await approveStep(task.id, again!.steps[0]);
     expect(statuses(granted.task)).toEqual([
       "mail.read:done",
       "report.create:done",
@@ -376,7 +391,7 @@ describe("engine — durability & recovery (G5)", () => {
     const { task } = await createTask(MAIL);
     const first = await runTask(task.id);
     await applyTaskAction(task.id, "pause");
-    const granted = await decideApproval(task.id, first!.steps[0].id, "granted");
+    const granted = await approveStep(task.id, first!.steps[0]);
     expect(granted.ok).toBe(true);
 
     const held = await mustDetail(task.id);
@@ -394,7 +409,7 @@ describe("engine — durability & recovery (G5)", () => {
   it("cancel preserves the history of completed steps", async () => {
     const { task } = await createTask(MAIL);
     const first = await runTask(task.id);
-    await decideApproval(task.id, first!.steps[0].id, "granted");
+    await approveStep(task.id, first!.steps[0]);
     const cancelled = await applyTaskAction(task.id, "cancel");
     expect(cancelled.task?.task.status).toBe("cancelled");
     expect(statuses(cancelled.task)).toEqual([
