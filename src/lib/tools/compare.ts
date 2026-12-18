@@ -62,6 +62,7 @@ export const dataCompare: ToolSpec = {
   section: "data_analysis",
   alsoRequires: ["local_read"],
   inputs: ["path", "groupBy", "metric"],
+  retrySafety: "safe_retry",
   async run(input, ctx) {
     if (!ctx.policy.data_analysis.enabled || !ctx.policy.local_read.enabled) {
       return {
