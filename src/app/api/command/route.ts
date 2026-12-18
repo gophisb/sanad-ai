@@ -100,7 +100,7 @@ export async function POST(request: Request) {
         const memoryContext = rawItems.filter((item) => {
           if (typeof item.content !== "string") return false;
           const combined = typeof item.rationale === "string" && item.rationale
-            ? `${item.content}\\n${item.rationale}`
+            ? `${item.content}\n${item.rationale}`
             : item.content;
           return validateMemoryContent(combined).ok;
         });
