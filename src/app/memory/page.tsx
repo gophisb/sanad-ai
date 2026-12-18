@@ -4,6 +4,7 @@ import MemoryManager from "@/components/MemoryManager";
 import { db } from "@/db";
 import { memories } from "@/db/schema";
 import type { MemoryJson } from "@/lib/view";
+import { sanitizeMemoryForDisplay } from "@/lib/memory-core";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ export default async function MemoryPage() {
     .from(memories)
     .orderBy(desc(memories.pinned), desc(memories.id))
     .limit(200);
-  const initial = JSON.parse(JSON.stringify(rows)) as MemoryJson[];
+  const initial = JSON.parse(JSON.stringify(rows.map(sanitizeMemoryForDisplay))) as MemoryJson[];
 
   return (
     <div className="space-y-4">
