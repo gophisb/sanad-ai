@@ -136,7 +136,7 @@ function StepCard({
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={busy !== null}
+            disabled={busy !== null || !step.approvalPreviewDigest}
             onClick={() => onApprove(step.id, "granted", step.approvalPreviewDigest ?? null)}
             className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
           >
