@@ -313,17 +313,25 @@ export class AttemptLimiter {
 
   retryAfterMs(key: string, now = Date.now()): number {
     let entry = this.entries.get(key);
-    if (!entry && key !== AttemptLimiter.OVERFLOW_KEY) {
-      entry = this.entries.get(AttemptLimiter.OVERFLOW_KEY);
-    }
-    if (!entry) return 0;
-    if (entry.lockedUntil > now) return Math.max(0, entry.lockedUntil - now);
-    if (now - entry.first > this.windowMs) {
-      // A stale per-key record can be removed on demand. Never clear a live lock.
-      if (this.entries.get(key) === entry) this.entries.delete(key);
-      else if (this.entries.get(AttemptLimiter.OVERFLOW_KEY) === entry) {
-        this.entries.delete(AttemptLimiter.OVERFLOW_KEY);
+
+    if (entry) {
+      if (entry.lockedUntil > now) return Math.max(0, entry.lockedUntil - now);
+      if (now - entry.first > this.windowMs) {
+        // Expire this key before checking the shared overflow bucket. Otherwise
+        // a stale per-key record could mask an active overflow lock for one try.
+        this.entries.delete(key);
+        entry = undefined;
+      } else {
+        return 0;
       }
+    }
+
+    if (key === AttemptLimiter.OVERFLOW_KEY) return 0;
+    const overflow = this.entries.get(AttemptLimiter.OVERFLOW_KEY);
+    if (!overflow) return 0;
+    if (overflow.lockedUntil > now) return Math.max(0, overflow.lockedUntil - now);
+    if (now - overflow.first > this.windowMs) {
+      this.entries.delete(AttemptLimiter.OVERFLOW_KEY);
     }
     return 0;
   }
