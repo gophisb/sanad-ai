@@ -175,9 +175,11 @@ describe("owner authentication primitives", () => {
       const limiter = new AttemptLimiter(2, 100, 50);
       limiter.fail("client-a", 0);
       limiter.fail("client-a", 1);
+      const entries = (limiter as unknown as { entries: Map<string, unknown> }).entries;
+      expect(entries.has("client-a")).toBe(true);
       expect(limiter.retryAfterMs("client-a", 52)).toBe(0);
       limiter.reset("client-a");
-      expect(limiter.retryAfterMs("client-a", 52)).toBe(0);
+      expect(entries.has("client-a")).toBe(false);
     });
 
     it("rejects a maxEntries value that cannot reserve an overflow slot", () => {
