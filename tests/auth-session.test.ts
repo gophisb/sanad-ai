@@ -11,6 +11,7 @@ import {
   validatePassphrase,
   verifyPassphrase,
   verifySessionToken,
+  AttemptLimiter,
 } from "@/lib/session";
 import crypto from "node:crypto";
 
@@ -103,6 +104,98 @@ describe("owner authentication primitives", () => {
       else process.env.COMMANDER_TRUST_PROXY = previous;
     }
     expect(checkStateChangingRequest("POST", new Headers(base), "https://commander.example/api/auth").ok).toBe(true);
+  });
+
+  describe("AttemptLimiter", () => {
+    it("locks after the configured number of failures", () => {
+      const limiter = new AttemptLimiter(5, 900_000, 900_000);
+      for (let i = 0; i < 5; i += 1) limiter.fail("client-a", i);
+      expect(limiter.retryAfterMs("client-a", 5)).toBe(899_999);
+    });
+
+    it("does not reset or bypass a live lock when the failure window has elapsed", () => {
+      const limiter = new AttemptLimiter(2, 100, 200);
+      limiter.fail("client-a", 0);
+      limiter.fail("client-a", 10);
+      limiter.fail("client-a", 150);
+      expect(limiter.retryAfterMs("client-a", 150)).toBe(60);
+      expect(limiter.retryAfterMs("client-a", 211)).toBe(0);
+      limiter.fail("client-a", 211);
+      expect(limiter.retryAfterMs("client-a", 211)).toBe(0);
+    });
+
+    it("starts a fresh window only after both the window and lock have expired", () => {
+      const limiter = new AttemptLimiter(2, 100, 200);
+      limiter.fail("client-a", 0);
+      limiter.fail("client-a", 10);
+      limiter.fail("client-a", 211);
+      expect(limiter.retryAfterMs("client-a", 211)).toBe(0);
+      limiter.fail("client-a", 212);
+      expect(limiter.retryAfterMs("client-a", 212)).toBe(200);
+    });
+
+    it("prunes expired unlocked entries when recording a new failure", () => {
+      const limiter = new AttemptLimiter(5, 100, 50, 3);
+      limiter.fail("old-a", 0);
+      limiter.fail("old-b", 0);
+      limiter.fail("new-a", 200);
+      const entries = (limiter as unknown as { entries: Map<string, unknown> }).entries;
+      expect(entries.has("old-a")).toBe(false);
+      expect(entries.has("old-b")).toBe(false);
+      expect(entries.has("new-a")).toBe(true);
+    });
+
+    it("keeps the map bounded and applies a shared overflow bucket", () => {
+      const limiter = new AttemptLimiter(2, 1_000, 500, 3);
+      limiter.fail("client-a", 0);
+      limiter.fail("client-b", 0);
+      limiter.fail("client-c", 0);
+      limiter.fail("client-d", 1);
+      const entries = (limiter as unknown as { entries: Map<string, unknown> }).entries;
+      expect(entries.size).toBeLessThanOrEqual(3);
+      expect(limiter.retryAfterMs("untracked-client", 2)).toBeGreaterThan(0);
+    });
+
+    it("checks the overflow lock after a tracked client's stale record expires", () => {
+      const limiter = new AttemptLimiter(2, 100, 500, 3);
+      limiter.fail("client-a", 0);
+      limiter.fail("client-b", 0);
+      limiter.fail("overflow-a", 1);
+      limiter.fail("overflow-a", 2);
+
+      // client-a's per-key record is stale, but the shared overflow bucket is locked.
+      expect(limiter.retryAfterMs("client-a", 200)).toBe(302);
+    });
+
+    it("never evicts active per-client locks to make room", () => {
+      const limiter = new AttemptLimiter(2, 1_000, 500, 3);
+      limiter.fail("locked-a", 0);
+      limiter.fail("locked-a", 1);
+      limiter.fail("locked-b", 0);
+      limiter.fail("locked-b", 1);
+      limiter.fail("overflow-a", 2);
+      limiter.fail("overflow-a", 3);
+      expect(limiter.retryAfterMs("locked-a", 4)).toBeGreaterThan(0);
+      expect(limiter.retryAfterMs("locked-b", 4)).toBeGreaterThan(0);
+      expect(limiter.retryAfterMs("another-untracked-client", 4)).toBeGreaterThan(0);
+      const entries = (limiter as unknown as { entries: Map<string, unknown> }).entries;
+      expect(entries.size).toBe(3);
+    });
+
+    it("never returns a negative retry duration and reset removes a client record", () => {
+      const limiter = new AttemptLimiter(2, 100, 50);
+      limiter.fail("client-a", 0);
+      limiter.fail("client-a", 1);
+      const entries = (limiter as unknown as { entries: Map<string, unknown> }).entries;
+      expect(entries.has("client-a")).toBe(true);
+      expect(limiter.retryAfterMs("client-a", 52)).toBe(0);
+      limiter.reset("client-a");
+      expect(entries.has("client-a")).toBe(false);
+    });
+
+    it("rejects a maxEntries value that cannot reserve an overflow slot", () => {
+      expect(() => new AttemptLimiter(5, 100, 100, 1)).toThrow(RangeError);
+    });
   });
 
   it("sets HttpOnly and Secure cookie flags for HTTPS", () => {

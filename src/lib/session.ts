@@ -271,38 +271,109 @@ export function clientKey(headers: Headers): string {
   return headers.get("x-real-ip") ?? "proxied-client";
 }
 
-/** In-memory failed-attempt limiter (per client key). Resets on restart. */
+/**
+ * In-memory failed-attempt limiter (per client key).
+ *
+ * This limiter is process-local: it resets on restart and is not shared across
+ * multiple Node.js workers/instances. One slot is reserved for overflow traffic
+ * when the bounded per-key map is full, so new keys cannot bypass limiting by
+ * forcing unbounded Map growth. Overflow keys share that conservative bucket.
+ */
 export class AttemptLimiter {
+  private static readonly OVERFLOW_KEY = "\u0000attempt-limiter-overflow";
   private readonly entries = new Map<string, { failures: number; first: number; lockedUntil: number }>();
   private readonly maxFailures: number;
   private readonly windowMs: number;
   private readonly lockMs: number;
+  private readonly maxEntries: number;
 
-  constructor(maxFailures = 5, windowMs = 15 * 60_000, lockMs = 15 * 60_000) {
+  constructor(
+    maxFailures = 5,
+    windowMs = 15 * 60_000,
+    lockMs = 15 * 60_000,
+    maxEntries = 10_000,
+  ) {
+    if (!Number.isSafeInteger(maxEntries) || maxEntries < 2) {
+      throw new RangeError("AttemptLimiter maxEntries must be a safe integer of at least 2");
+    }
     this.maxFailures = maxFailures;
     this.windowMs = windowMs;
     this.lockMs = lockMs;
+    this.maxEntries = maxEntries;
+  }
+
+  /** Remove expired, unlocked records. Work is bounded by maxEntries. */
+  private pruneExpired(now: number): void {
+    for (const [key, entry] of this.entries) {
+      if (entry.lockedUntil <= now && now - entry.first > this.windowMs) {
+        this.entries.delete(key);
+      }
+    }
   }
 
   retryAfterMs(key: string, now = Date.now()): number {
-    const entry = this.entries.get(key);
-    if (!entry) return 0;
-    if (entry.lockedUntil > now) return entry.lockedUntil - now;
-    if (now - entry.first > this.windowMs) this.entries.delete(key);
+    let entry = this.entries.get(key);
+
+    if (entry) {
+      if (entry.lockedUntil > now) return Math.max(0, entry.lockedUntil - now);
+      if (now - entry.first > this.windowMs) {
+        // Expire this key before checking the shared overflow bucket. Otherwise
+        // a stale per-key record could mask an active overflow lock for one try.
+        this.entries.delete(key);
+        entry = undefined;
+      } else {
+        return 0;
+      }
+    }
+
+    if (key === AttemptLimiter.OVERFLOW_KEY) return 0;
+    const overflow = this.entries.get(AttemptLimiter.OVERFLOW_KEY);
+    if (!overflow) return 0;
+    if (overflow.lockedUntil > now) return Math.max(0, overflow.lockedUntil - now);
+    if (now - overflow.first > this.windowMs) {
+      this.entries.delete(AttemptLimiter.OVERFLOW_KEY);
+    }
     return 0;
   }
 
   fail(key: string, now = Date.now()): void {
-    const entry = this.entries.get(key);
-    if (!entry || now - entry.first > this.windowMs) {
-      this.entries.set(key, { failures: 1, first: now, lockedUntil: 0 });
+    this.pruneExpired(now);
+
+    let storageKey = key;
+    let entry = this.entries.get(storageKey);
+
+    // A live lock always wins, even if the original failure window elapsed.
+    if (entry && entry.lockedUntil > now) return;
+
+    if (entry && now - entry.first > this.windowMs) {
+      this.entries.delete(storageKey);
+      entry = undefined;
+    }
+
+    if (!entry && this.entries.size >= this.maxEntries - 1) {
+      // Reserve the final slot for all otherwise-untracked clients. This is
+      // fail-closed under saturation and prevents attacker-controlled key churn
+      // from bypassing the limiter or growing memory without bound.
+      storageKey = AttemptLimiter.OVERFLOW_KEY;
+      entry = this.entries.get(storageKey);
+      if (entry && entry.lockedUntil > now) return;
+      if (entry && now - entry.first > this.windowMs) {
+        this.entries.delete(storageKey);
+        entry = undefined;
+      }
+    }
+
+    if (!entry) {
+      this.entries.set(storageKey, { failures: 1, first: now, lockedUntil: 0 });
       return;
     }
+
     entry.failures += 1;
     if (entry.failures >= this.maxFailures) entry.lockedUntil = now + this.lockMs;
   }
 
   reset(key: string): void {
+    // Do not clear the shared overflow bucket when one client authenticates.
     this.entries.delete(key);
   }
 }
