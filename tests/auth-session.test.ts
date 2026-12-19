@@ -156,6 +156,17 @@ describe("owner authentication primitives", () => {
       expect(limiter.retryAfterMs("untracked-client", 2)).toBeGreaterThan(0);
     });
 
+    it("checks the overflow lock after a tracked client's stale record expires", () => {
+      const limiter = new AttemptLimiter(2, 100, 500, 3);
+      limiter.fail("client-a", 0);
+      limiter.fail("client-b", 0);
+      limiter.fail("overflow-a", 1);
+      limiter.fail("overflow-a", 2);
+
+      // client-a's per-key record is stale, but the shared overflow bucket is locked.
+      expect(limiter.retryAfterMs("client-a", 200)).toBe(302);
+    });
+
     it("never evicts active per-client locks to make room", () => {
       const limiter = new AttemptLimiter(2, 1_000, 500, 3);
       limiter.fail("locked-a", 0);
