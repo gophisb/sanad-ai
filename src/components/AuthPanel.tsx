@@ -33,7 +33,10 @@ export default function AuthPanel() {
         body: JSON.stringify({ action, passphrase, confirmPassphrase, setupToken }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "تعذر إكمال العملية.");
+      if (!response.ok) {
+        const diagnostic = typeof data.code === "string" ? ` [${data.code}]` : "";
+        throw new Error((data.error ?? "تعذر إكمال العملية.") + diagnostic);
+      }
       if (action === "logout") {
         window.location.assign("/login");
         return;
