@@ -1,0 +1,24 @@
+name: OSV Scanner Trial
+
+on:
+  push:
+    branches:
+      - security/osv-scanner-trial-2026-12-20
+
+permissions:
+  contents: read
+
+jobs:
+  osv-scan:
+    name: Scan package-lock.json only
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@0e457b42d0120153c352875e9b758b1e5c58c7e5 # v2.7.1
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    with:
+      scan-args: |-
+        --no-resolve
+        --lockfile=./package-lock.json
+      upload-sarif: false
+      fail-on-vuln: false
