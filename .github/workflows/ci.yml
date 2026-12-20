@@ -28,6 +28,10 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
+      - name: Knip full codebase analysis (report only)
+        run: npm exec --no -- knip --no-exit-code --reporter github-actions
+      - name: Knip production analysis (report only)
+        run: npm exec --no -- knip --production --no-exit-code --reporter github-actions
       - name: Verify application schema target from DATABASE_URL
         run: npx drizzle-kit push --force
       - name: Summarize dependency audit findings
