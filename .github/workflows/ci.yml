@@ -31,7 +31,9 @@ jobs:
       - name: Verify application schema target from DATABASE_URL
         run: npx drizzle-kit push --force
       - name: Dependency Cruiser architecture baseline (report only)
-        run: npm exec --yes --package=dependency-cruiser@18.9.1 --package=typescript@5.9.3 -- depcruise src --config .dependency-cruiser.cjs --output-type err-long
+        run: |
+          npx --yes -p typescript@5.9.3 -p dependency-cruiser@18.9.1 depcruise --info
+          npx --yes -p typescript@5.9.3 -p dependency-cruiser@18.9.1 depcruise src --config .dependency-cruiser.cjs --output-type err-long
       - name: Summarize dependency audit findings
         run: |
           npm audit --json > "$RUNNER_TEMP/npm-audit.json" || true
