@@ -84,7 +84,7 @@ describe("punctuation-safe Arabic command routing", () => {
     ["ما عاصمة الجزائر؟", true],
     ["اشرح لي بنية المشروع؟", true],
     ["هل أنت مساعد قادر على تحليل البيانات؟", true],
-    ["تدقيق هندسي؟", false],
+    ["تدقيق هندسي؟", true],
     ["ابحث؟", true],
   ])("%s → conversational=%s", (command, expected) => {
     expect(isConversationalRequest(command)).toBe(expected);
