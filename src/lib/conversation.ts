@@ -83,7 +83,9 @@ const TASK_SIGNALS = [
   "ابحث على الانترنت",
   "بحث في الانترنت",
   "تدقيق هندسي",
+  "تدقيقا هندسيا",
   "تدقيق المشروع",
+  "جردا للمشروع",
   "جرد المشروع",
   "معمار المشروع",
   "بنيه المشروع",
@@ -102,7 +104,6 @@ const TASK_SIGNALS = [
   "اكتب تقرير",
 ];
 
-
 /**
  * Conversational turns must never be converted into executable task plans.
  * Strong capability/identity questions take precedence over domain keywords.
@@ -115,9 +116,21 @@ export function isConversationalRequest(command: string): boolean {
 
   if (mentions(normalized, TASK_QUERY_SIGNALS)) return false;
 
-  const questionLike =
-    /^(هل|ما|ماذا|لماذا|كيف|من|متى|اين|اي|كم)\b/u.test(normalized) ||
-    /[؟?]/u.test(command);
+  // A question mark on a noun phrase is ambiguous, not an execution command.
+  // Keep it conversational unless the user also used an explicit action verb.
+  const explicitActionPrefixes = ["اجر", "نفذ", "ابدأ", "ابدا", "قم", "ابحث", "بحث", "فتش", "حلل", "اقرا", "افتح", "اعرض", "احفظ", "سجل", "خزن", "اضف", "انشئ", "اكتب", "راجع", "قارن", "احسب", "لخص"];
+  const explicitAction = explicitActionPrefixes.some((action) => {
+    const normalizedAction = normalizeArabic(action);
+    return normalized === normalizedAction || normalized.startsWith(`${normalizedAction} `);
+  });
+  if (/[؟?]/u.test(command) && !explicitAction) return true;
+
+  // A leading interrogative is a question; imperative verbs above still route
+  // to tasks even when the user adds a question mark at the end.
+  const questionPrefixes = ["هل", "ما", "ماذا", "لماذا", "كيف", "من", "متى", "اين", "اي", "كم"];
+  const questionLike = questionPrefixes.some(
+    (question) => normalized === question || normalized.startsWith(`${question} `),
+  );
   if (questionLike) return true;
 
   if (mentions(normalized, TASK_SIGNALS)) return false;
