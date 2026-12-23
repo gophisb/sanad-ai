@@ -104,7 +104,6 @@ const TASK_SIGNALS = [
   "اكتب تقرير",
 ];
 
-
 /**
  * Conversational turns must never be converted into executable task plans.
  * Strong capability/identity questions take precedence over domain keywords.
@@ -117,9 +116,9 @@ export function isConversationalRequest(command: string): boolean {
 
   if (mentions(normalized, TASK_QUERY_SIGNALS)) return false;
 
-  const questionLike =
-    /^(هل|ما|ماذا|لماذا|كيف|من|متى|اين|اي|كم)\b/u.test(normalized) ||
-    /[؟?]/u.test(command);
+  // A leading interrogative is a question. A trailing question mark alone is
+  // punctuation and must not turn an imperative task into a conversation.
+  const questionLike = /^(هل|ما|ماذا|لماذا|كيف|من|متى|اين|اي|كم)\\b/u.test(normalized);
   if (questionLike) return true;
 
   if (mentions(normalized, TASK_SIGNALS)) return false;
@@ -142,7 +141,7 @@ export function localConversationReply(command: string): string {
   }
 
   if (isGreeting) {
-    return `وعليكم السلام ورحمة الله، أهلاً بك.\n\n${introduction}`;
+    return `وعليكم السلام ورحمة الله، أهلاً بك.\\n\\n${introduction}`;
   }
 
   return "وصلني سؤالك بوصفه محادثة عامة، ولم أنشئ مهمة أو أشغّل أي أداة. هذه النسخة المحلية تستطيع الإجابة عن التعريف والقدرات الأساسية؛ للإجابة عن الأسئلة المعرفية المفتوحة، فعّل موافقة النموذج الخارجي لهذا الطلب فقط إذا كان المزوّد مهيأً.";
