@@ -118,12 +118,12 @@ export function isConversationalRequest(command: string): boolean {
 
   // A question mark on a noun phrase is ambiguous, not an execution command.
   // Keep it conversational unless the user also used an explicit action verb.
-  const explicitAction = /^(اجر|نفذ|ابدأ|ابدا|قم|ابحث|بحث|فتش|حلل|اقرا|افتح|اعرض|احفظ|سجل|خزن|اضف|انشئ|اكتب|راجع|قارن|احسب|لخص)\\b/u.test(normalized);
+  const explicitAction = /^(اجر|نفذ|ابدأ|ابدا|قم|ابحث|بحث|فتش|حلل|اقرا|افتح|اعرض|احفظ|سجل|خزن|اضف|انشئ|اكتب|راجع|قارن|احسب|لخص)\b/u.test(normalized);
   if (/[؟?]/u.test(command) && !explicitAction) return true;
 
   // A leading interrogative is a question; imperative verbs above still route
   // to tasks even when the user adds a question mark at the end.
-  const questionLike = /^(هل|ما|ماذا|لماذا|كيف|من|متى|اين|اي|كم)\\b/u.test(normalized);
+  const questionLike = /^(هل|ما|ماذا|لماذا|كيف|من|متى|اين|اي|كم)\b/u.test(normalized);
   if (questionLike) return true;
 
   if (mentions(normalized, TASK_SIGNALS)) return false;
@@ -146,7 +146,7 @@ export function localConversationReply(command: string): string {
   }
 
   if (isGreeting) {
-    return `وعليكم السلام ورحمة الله، أهلاً بك.\\n\\n${introduction}`;
+    return `وعليكم السلام ورحمة الله، أهلاً بك.\n\n${introduction}`;
   }
 
   return "وصلني سؤالك بوصفه محادثة عامة، ولم أنشئ مهمة أو أشغّل أي أداة. هذه النسخة المحلية تستطيع الإجابة عن التعريف والقدرات الأساسية؛ للإجابة عن الأسئلة المعرفية المفتوحة، فعّل موافقة النموذج الخارجي لهذا الطلب فقط إذا كان المزوّد مهيأً.";
