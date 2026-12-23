@@ -35,6 +35,14 @@ function responseCookie(request: Request, token: string): string {
   return buildSessionCookie(token, isSecureRequest(request.headers, request.url));
 }
 
+function csrfDiagnosticCode(reason: string): string {
+  if (reason.startsWith("cross-site request blocked")) return "CROSS_SITE";
+  if (reason === "origin mismatch") return "ORIGIN_MISMATCH";
+  if (reason === "request URL unavailable") return "REQUEST_URL_UNAVAILABLE";
+  if (reason === "invalid origin") return "INVALID_ORIGIN";
+  return "INVALID_CONTENT_TYPE";
+}
+
 export async function GET(request: Request) {
   try {
     const credential = await getOwnerCredential();
@@ -55,7 +63,13 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const csrf = checkStateChangingRequest("POST", request.headers, request.url);
   if (!csrf.ok) {
-    return Response.json({ ok: false, error: "تم رفض الطلب لأسباب أمنية." }, { status: csrf.status });
+    const code = csrfDiagnosticCode(csrf.reason);
+    // Log only the fixed diagnostic code; never log Origin, Host, cookies, or body.
+    console.warn("[auth] CSRF request rejected:", code);
+    return Response.json(
+      { ok: false, error: "تم رفض الطلب لأسباب أمنية.", code },
+      { status: csrf.status, headers: { "cache-control": "no-store" } },
+    );
   }
 
   const key = process.env.COMMANDER_TRUST_PROXY === "true" ? clientKey(request.headers) : "local-client";
