@@ -116,8 +116,13 @@ export function isConversationalRequest(command: string): boolean {
 
   if (mentions(normalized, TASK_QUERY_SIGNALS)) return false;
 
-  // A leading interrogative is a question. A trailing question mark alone is
-  // punctuation and must not turn an imperative task into a conversation.
+  // A question mark on a noun phrase is ambiguous, not an execution command.
+  // Keep it conversational unless the user also used an explicit action verb.
+  const explicitAction = /^(اجر|نفذ|ابدأ|ابدا|قم|ابحث|بحث|فتش|حلل|اقرا|افتح|اعرض|احفظ|سجل|خزن|اضف|انشئ|اكتب|راجع|قارن|احسب|لخص)\\b/u.test(normalized);
+  if (/[؟?]/u.test(command) && !explicitAction) return true;
+
+  // A leading interrogative is a question; imperative verbs above still route
+  // to tasks even when the user adds a question mark at the end.
   const questionLike = /^(هل|ما|ماذا|لماذا|كيف|من|متى|اين|اي|كم)\\b/u.test(normalized);
   if (questionLike) return true;
 
