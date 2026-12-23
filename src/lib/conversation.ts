@@ -119,9 +119,10 @@ export function isConversationalRequest(command: string): boolean {
   // A question mark on a noun phrase is ambiguous, not an execution command.
   // Keep it conversational unless the user also used an explicit action verb.
   const explicitActionPrefixes = ["اجر", "نفذ", "ابدأ", "ابدا", "قم", "ابحث", "بحث", "فتش", "حلل", "اقرا", "افتح", "اعرض", "احفظ", "سجل", "خزن", "اضف", "انشئ", "اكتب", "راجع", "قارن", "احسب", "لخص"];
-  const explicitAction = explicitActionPrefixes.some(
-    (action) => normalized === action || normalized.startsWith(`${action} `),
-  );
+  const explicitAction = explicitActionPrefixes.some((action) => {
+    const normalizedAction = normalizeArabic(action);
+    return normalized === normalizedAction || normalized.startsWith(`${normalizedAction} `);
+  });
   if (/[؟?]/u.test(command) && !explicitAction) return true;
 
   // A leading interrogative is a question; imperative verbs above still route
