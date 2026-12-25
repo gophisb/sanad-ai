@@ -1,3 +1,4 @@
+import { evaluateAgtToolAction } from "@/lib/agt-governance";
 import type {
   PolicySectionName,
   RiskLevel,
@@ -80,6 +81,19 @@ export function evaluateGate(
   void input;
   const { full, enabledOnly } = gateSections(subject);
   const base = { risk: subject.risk, sections: full };
+
+  // AGT's independent tool allowlist runs before SANAD's dynamic owner policy.
+  // A missing AGT registration fails closed; AGT can never grant a native approval.
+  const agtDecision = evaluateAgtToolAction(subject.name);
+  if (!agtDecision.allowed) {
+    return {
+      ...base,
+      decision: "deny",
+      section: full[0] ?? "none",
+      rule: "agt_tool_not_registered",
+      reason: `AGT رفض الأداة غير المسجلة: ${subject.name}`,
+    };
+  }
 
   for (const name of [...full, ...enabledOnly]) {
     if (readSection(policy, name)?.enabled !== true) {
